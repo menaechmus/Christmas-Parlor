@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#160e18">
+<meta name="description" content="A cozy Christmas parlor to play in: decorate the tree, open presents, stoke the fire, fill the stockings, pour the tea, watch the toy train and the gingerbread folk, then step outside to dress the snowman, throw snowballs and go sledding.">
+<title>Christmas Parlor</title>
+<!-- The version appears in the help sheet and as ?v= on the files below.
+     Change them together for each release. -->
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="stylesheet" href="css/style.css?v=1.0">
+</head>
+<body>
+<div id="stage">
+  <svg id="world" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none" aria-hidden="true"></svg>
+  <canvas id="snow" aria-hidden="true"></canvas>
+  <svg id="room-static" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none" aria-hidden="true"></svg>
+  <svg id="room" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="none" aria-label="A Christmas parlor"></svg>
+  <canvas id="light" aria-hidden="true"></canvas>
+  <canvas id="fx" aria-hidden="true"></canvas>
+  <div id="fade" aria-hidden="true"></div>
+</div>
+
+<div id="ui">
+  <div id="topbar">
+    <button id="back" type="button" hidden></button>
+    <span class="grow"></span>
+    <button id="lamp" type="button" class="round"></button>
+    <button id="mute" type="button" class="round"></button>
+    <button id="help-btn" type="button" class="round" title="Things to do" aria-label="Things to do"></button>
+  </div>
+  <button id="turn-left" class="turn" type="button" aria-label="Turn left" title="Turn left"></button>
+  <button id="turn-right" class="turn" type="button" aria-label="Turn right" title="Turn right"></button>
+  <div id="yardbar" hidden>
+    <button type="button" class="tool" data-act="dress">Dress the snowman</button>
+    <button type="button" class="tool" data-act="throw" aria-pressed="false">Snowballs</button>
+    <button type="button" class="tool" data-act="sled">Go sledding</button>
+  </div>
+  <div id="panel" hidden></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+</div>
+
+<dialog id="help" aria-labelledby="help-title">
+  <h2 id="help-title">Merry Christmas!</h2>
+  <p>Tap or click anything in the parlor to play with it. Drag to turn around the room (or use the ◀ ▶ buttons), and pinch or Ctrl+scroll to zoom.</p>
+  <ul id="things">
+    <li><b>The tree</b>: tap the star to change the lights. Tap the tree to decorate it, then drag ornaments on, around and off.</li>
+    <li><b>Presents</b>: tap one to shake it, and again to open it.</li>
+    <li><b>The fire</b>: drag a log from the basket into the fire, or tap the basket or the poker.</li>
+    <li><b>Stockings</b>: give each one a name and fill it with gifts.</li>
+    <li><b>The dog</b> by the fire: let it sleep, or tap to wake it and pet it. <b>The cat</b> by the tree: flick a ball of yarn and watch it pounce; tap it to say hello.</li>
+    <li><b>The bookcase</b>: take down a book with a gold title and read it — Dickens, Moore, O. Henry and Andersen. Shake the snow globe, ring the bell, switch on the little house's lights.</li>
+    <li><b>The globe</b> turns slowly by itself: tap it to see where Santa is. On Christmas Eve it follows his sleigh round the world; before then, watch a practice flight.</li>
+    <li><b>The calendar</b> by the front door counts the days to Christmas: tap it for the hours, minutes and seconds too.</li>
+    <li><b>The nutcrackers</b>: tap one to crack a nut. They march when the music box plays.</li>
+    <li><b>The music box</b> on the mantel plays carols; tap again for the next one.</li>
+    <li><b>The buffet</b>: nibble a cookie, cut the cake, carve the goose, wobble the cranberry sauce, light the pudding, and drag the kettle over a cup to pour tea.</li>
+    <li><b>The gingerbread house</b>: tap the gingerbread folk, and knock on their door.</li>
+    <li><b>The clocks</b>: tap the grandfather clock's face to hear it chime, tap its pendulum to stop or start it; call the cuckoo, and wind its pinecone weights.</li>
+    <li><b>The train</b> runs right round the room: tap it for a toot and a burst of speed; hold it down to make it race.</li>
+    <li><b>The teddy bears</b> in the armchair by the bookcase, dressed for Christmas: tap one for a hug.</li>
+    <li><b>The painting</b> by the grandfather clock: tap it and it comes to life. Tap again for a shooting star. Sometimes it stirs on its own.</li>
+    <li><b>The windows</b>, all round the room: watch for visitors, and tap the glass. Look out for Santa's sleigh crossing the sky now and then, and tap him as he passes to get a wave.</li>
+    <li><b>The front door</b>: step outside. Dress either snowman (tap one) and watch them play together. Throw snowballs, go sledding with the two children, tap the clock by the bridge, and ring the church bell in the town across the creek. Past the hill, watch the skaters on the pond, and tap one for a jump.</li>
+  </ul>
+  <p class="dim">Arrow keys look around, Shift+arrows turn to the next corner, Tab moves between things, Enter or Space plays, Esc goes back.</p>
+  <p class="dim" id="version">Version 1.0 · December 2026</p>
+  <form method="dialog"><button type="submit" data-close class="tool">Back to the parlor</button></form>
+</dialog>
+
+<noscript><p class="noscript">The Christmas Parlor needs JavaScript to open its doors.</p></noscript>
+<script type="module" src="js/main.js?v=1.0"></script>
+</body>
+</html>

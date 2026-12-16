@@ -1,0 +1,104 @@
+// Everything the room remembers between visits, in one localStorage entry.
+// Whatever is missing, damaged or of the wrong kind falls back to its default,
+// so a bad save can never stop the room opening.
+
+const KEY = 'christmas-parlor.v1';
+
+export const STOCKING_COUNT = 5;
+
+const DEFAULTS = {
+  muted: false,
+  lamps: true,
+  lightMode: 'twinkle',        // twinkle | chase | fade | steady | off
+  lightColors: 'multi',        // multi | warm | blue
+  ornaments: null,             // null: the starting set; else [{ kind, color, x, y }]
+  stockings: Array.from({ length: STOCKING_COUNT }, () => ({ name: '', gifts: [] })),
+  presents: [],                // indexes of opened presents
+  snowman: { size: 1, hat: 'top', scarf: 'red', nose: 'carrot', arms: 'sticks', buttons: 'coal', extras: [] },
+  snowman2: { size: 0.85, hat: 'beanie', scarf: 'striped', nose: 'button', arms: 'mittens', buttons: 'buttons', extras: [] },
+  carol: 0,
+  presentRound: 0,
+  books: {},                   // the page reached in each book
+};
+
+const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
+const str = (v, d, max = 40) => (typeof v === 'string' ? v.slice(0, max) : d);
+const num = (v, d, lo, hi) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : d);
+const oneOf = (v, list, d) => (list.includes(v) ? v : d);
+
+function clean(raw) {
+  const d = structuredClone(DEFAULTS);
+  if (!isObj(raw)) return d;
+  const out = d;
+  out.muted = raw.muted === true;
+  out.lamps = raw.lamps !== false;
+  out.lightMode = oneOf(raw.lightMode, ['twinkle', 'chase', 'fade', 'steady', 'off'], d.lightMode);
+  out.lightColors = oneOf(raw.lightColors, ['multi', 'warm', 'blue'], d.lightColors);
+  if (Array.isArray(raw.ornaments)) {
+    out.ornaments = raw.ornaments
+      .filter(o => isObj(o) && typeof o.kind === 'string')
+      .slice(0, 120)
+      .map(o => ({ kind: str(o.kind, 'ball', 16), color: str(o.color, '#c0392b', 16), x: num(o.x, 0, -400, 400), y: num(o.y, 0, -800, 100) }));
+  }
+  if (Array.isArray(raw.stockings)) {
+    out.stockings = d.stockings.map((s, i) => {
+      const r = raw.stockings[i];
+      if (!isObj(r)) return s;
+      return {
+        name: str(r.name, '', 10),
+        gifts: Array.isArray(r.gifts) ? r.gifts.filter(x => typeof x === 'string').slice(0, 8).map(x => x.slice(0, 16)) : [],
+      };
+    });
+  }
+  if (Array.isArray(raw.presents)) out.presents = raw.presents.filter(i => Number.isInteger(i) && i >= 0 && i < 12);
+  // The two snowmen in the yard, each with its own outfit.
+  for (const key of ['snowman', 'snowman2']) {
+    if (!isObj(raw[key])) continue;
+    const r = raw[key], s = d[key];
+    out[key] = {
+      size: num(r.size, s.size, 0.7, 1.35),
+      hat: str(r.hat, s.hat, 12),
+      scarf: str(r.scarf, s.scarf, 12),
+      nose: str(r.nose, s.nose, 12),
+      arms: str(r.arms, s.arms, 12),
+      buttons: str(r.buttons, s.buttons, 12),
+      extras: Array.isArray(r.extras) ? r.extras.filter(x => typeof x === 'string').slice(0, 6) : [],
+    };
+  }
+  out.carol = Number.isInteger(raw.carol) && raw.carol >= 0 && raw.carol < 20 ? raw.carol : 0;
+  out.presentRound = Number.isInteger(raw.presentRound) && raw.presentRound >= 0 ? raw.presentRound % 60 : 0;
+  if (isObj(raw.books)) {
+    for (const [id, page] of Object.entries(raw.books).slice(0, 20)) {
+      if (typeof id === 'string' && Number.isInteger(page) && page >= 0 && page < 5000) out.books[id.slice(0, 30)] = page;
+    }
+  }
+  return out;
+}
+
+function load() {
+  try {
+    return clean(JSON.parse(localStorage.getItem(KEY)));
+  } catch {
+    return clean(null);
+  }
+}
+
+export const store = load();
+export const defaults = () => structuredClone(DEFAULTS);
+
+let pending = false;
+// Saves soon (batched, so a drag that changes things every frame saves once).
+export function save() {
+  if (pending) return;
+  pending = true;
+  queueMicrotask(() => {
+    pending = false;
+    try {
+      localStorage.setItem(KEY, JSON.stringify(store));
+    } catch {
+      // Private windows and full storage: the room still works, unsaved.
+    }
+  });
+}
+
+export const STORE_KEY = KEY;

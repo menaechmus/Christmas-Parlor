@@ -1,0 +1,183 @@
+// Opens the parlor: builds the outdoor world and the room, starts the
+// cameras, input, snow, light and particles, then every toy in the room.
+
+import { S, RW } from './core/scene.js';
+import { startLoop, onFrame, step, time, still, control } from './core/loop.js';
+import { initCameras, roomCam, yardCam, worldView, view } from './core/camera.js';
+import { updateWrap } from './core/pano.js';
+import { initInput, onAnyInput, checkHold } from './core/input.js';
+import { initUI, toast } from './core/ui.js';
+import { unlockSound, played } from './core/sound.js';
+import { initLighting } from './core/lighting.js';
+import { initFx, emit } from './core/fx.js';
+import { store, save } from './core/store.js';
+import { buildRoom } from './room/room.js';
+import { buildWorld } from './outside/world.js';
+import { initSnow, weather } from './outside/snow.js';
+import { initLights } from './room/lights.js';
+import { initDecor } from './room/decor.js';
+
+const $ = id => document.getElementById(id);
+
+S.roomSvg = $('room');
+S.worldSvg = $('world');
+if (still) document.body.classList.add('still');
+
+buildWorld(S.worldSvg);
+S.roomStatic = $('room-static');
+buildRoom(S.roomSvg, S.roomStatic, S.worldSvg);
+
+initCameras();
+initInput($('stage'));
+initUI();
+initSnow($('snow'));
+initLighting($('light'));
+initFx($('fx'));
+initLights();
+initDecor();
+
+// Every toy registers itself; each is loaded on its own so one that fails
+// leaves the rest of the room working.
+const TOYS = ['./room/tree.js', './room/presents.js', './room/fireplace.js', './room/stockings.js', './room/musicbox.js', './room/nutcrackers.js', './room/clocks.js', './room/train.js', './room/bookcase.js', './room/globe.js', './room/table.js', './room/dog.js', './room/cat.js',
+  './room/gingerbread.js', './room/critters.js', './outside/outside.js', './outside/snowman.js', './outside/play.js', './room/teddies.js',
+  './outside/town.js', './outside/santa.js', './outside/postclock.js', './room/painting.js', './outside/pond.js', './room/calendar.js'];
+
+// Each SVG is drawn once over a margin wider than the screen and kept on the
+// graphics card; turning just slides it (a CSS transform), so nothing is
+// redrawn but what moves. It is redrawn ("re-anchored") only when the view
+// nears the edge of what was drawn, or after a zoom, to stay sharp.
+const anchors = new Map();
+function showView(svg, cam) {
+  const vw = view.w, vh = view.h;
+  let a = anchors.get(svg);
+  const ratio = a ? cam.s / a.s : 1;
+  const need = !a || a.vw !== vw || a.vh !== vh ||
+    (!cam.busy && Math.abs(ratio - 1) > 0.01) || (cam.busy && (ratio > 1.6 || ratio < 0.62)) ||
+    cam.x < a.x0 + 4 || cam.x + vw / cam.s > a.x1 - 4 || cam.y < a.y0 - 1 || cam.y + vh / cam.s > a.y1 + 1;
+  if (need) {
+    const margin = Math.max(vw / cam.s, 1100);
+    a = { s: cam.s, vw, vh, x0: cam.x - margin, x1: cam.x + vw / cam.s + margin, y0: cam.y - 240, y1: cam.y + vh / cam.s + 240 };
+    svg.setAttribute('viewBox', `${a.x0.toFixed(2)} ${a.y0.toFixed(2)} ${(a.x1 - a.x0).toFixed(2)} ${(a.y1 - a.y0).toFixed(2)}`);
+    svg.style.width = `${((a.x1 - a.x0) * a.s).toFixed(1)}px`;
+    svg.style.height = `${((a.y1 - a.y0) * a.s).toFixed(1)}px`;
+    anchors.set(svg, a);
+  }
+  const k = cam.s / a.s;
+  const t = `translate(${((a.x0 - cam.x) * cam.s).toFixed(2)}px, ${((a.y0 - cam.y) * cam.s).toFixed(2)}px) scale(${k.toFixed(5)})`;
+  if (svg.style.transform !== t) svg.style.transform = t;
+}
+onFrame(() => {
+  checkHold();
+  updateWrap('room', roomCam.cx);
+  const w = worldView();
+  updateWrap('world', w.x + view.w / w.s / 2);
+  if (S.mode !== 'outside') { showView(S.roomStatic, roomCam); showView(S.roomSvg, roomCam); }
+  showView(S.worldSvg, S.mode === 'outside' ? yardCam : roomCam);
+}, 90);
+
+let greeted = false;
+onAnyInput(() => {
+  unlockSound();
+  if (!greeted) greeted = true;
+});
+
+async function loadToys() {
+  for (const path of TOYS) {
+    try {
+      const mod = await import(path);
+      mod.init?.();
+    } catch (error) {
+      console.error(`${path}:`, error);
+    }
+  }
+}
+
+await loadToys();
+startLoop();
+document.body.classList.add('ready');
+if (!localStorage.getItem('christmas-parlor.seen')) {
+  toast('Tap anything to play · drag to look around', 5);
+  try { localStorage.setItem('christmas-parlor.seen', '1'); } catch {}
+}
+
+// For the driver pages in dev/ (and the curious).
+window.__xmas = {
+  S, step, time, roomCam, yardCam, store, save, played, weather, emit, view, TOYS,
+  freeze: (on = true) => { control.frozen = on; },
+  // Moments the driver's shot scene can set up (&stage=).
+  stages: {
+    async outside() {
+      const m = await import('./outside/outside.js');
+      m.goOutside();
+      for (let i = 0; i < 30; i++) { step(0.1); await new Promise(r => setTimeout(r, 30)); }
+    },
+    async cat(p) {
+      const c = await import('./room/cat.js');
+      Object.assign(c.catApi.cat, { X: 150, Z: 222, dir: 1 });
+      c.catApi.cat.target = c.catApi.balls()[2];
+      c.catApi.go(p.get('pose') || 'sit', 99);
+    },
+    async cuckoo() {
+      const c = await import('./room/clocks.js');
+      c.clocksApi.cuckoo(2);
+    },
+    async dogwake() {
+      const d = await import('./room/dog.js');
+      d.dogApi.wake();
+    },
+    // Santa on his way across the moon (&where=outside to watch from the yard).
+    async santa(p) {
+      if (p.get('where') === 'outside') await this.outside();
+      const m = await import('./outside/santa.js');
+      m.santaApi.fly(Number(p.get('dir') || -1));
+      const stop = Number(p.get('at') || 560);
+      for (let i = 0; i < 400 && m.flight.on && Math.abs(m.flight.x - stop) > 6; i++) step(1 / 30);
+    },
+    // Both sledders set off; &st= seconds later (&who=child|teen for one).
+    async sled(p) {
+      await this.outside();
+      const m = await import('./outside/play.js');
+      for (const r of m.sledders) if (!p.get('who') || p.get('who') === r.name) m.sledGo(1, r);
+      step(Number(p.get('st') || 2.5));
+    },
+    // The snowmen mid-volley (&st= into it), or a head off (&stage=headoff&who=0|1).
+    async snowfight(p) {
+      await this.outside();
+      const m = await import('./outside/snowman.js');
+      m.volley(3, m.men[Number(p.get('who') || 0)]);
+      step(Number(p.get('st') || 0.75));
+    },
+    async headoff(p) {
+      await this.outside();
+      const m = await import('./outside/snowman.js');
+      m.headOff(m.men[Number(p.get('who') || 0)]);
+      step(Number(p.get('st') || 2));
+    },
+    // The painting alive, close up (&st= seconds in).
+    async painting(p) {
+      const m = await import('./room/painting.js');
+      m.paintingApi.tap();
+      step(Number(p.get('st') || 4));
+    },
+    // The skaters (&event=jump|fall, &who=0|1, &st= seconds in; &where=outside to watch from the yard).
+    async pond(p) {
+      if (p.get('where') === 'outside') await this.outside();
+      const m = await import('./outside/pond.js');
+      const ev = p.get('event');
+      if (ev) m.pondApi[ev](Number(p.get('who') || 0));
+      step(Number(p.get('st') || 0.6));
+    },
+    // The calendar close up, with its countdown.
+    async calendar() {
+      const m = await import('./room/calendar.js');
+      const { openCloseup } = await import('./core/ui.js');
+      openCloseup(m.calendarApi.closeup);
+      step(1);
+    },
+    async book(p) {
+      const r = await import('./reader.js');
+      await r.openBook(p.get('book') || 'carol');
+      for (let i = 0; i < Number(p.get('turns') || 0); i++) r.turn(1);
+    },
+  },
+};

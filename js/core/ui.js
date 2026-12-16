@@ -1,0 +1,213 @@
+// The interface over the scene: the top bar (Back, lamps, sound, help),
+// close-ups with their tool panels, toasts and the help sheet.
+
+import { S } from './scene.js';
+import { activeCam, freeArea, onResize, roomCam } from './camera.js';
+import { wrapNear } from './pano.js';
+import { store, save } from './store.js';
+import { setMuted, play } from './sound.js';
+import { setZoomFirst, onKey } from './input.js';
+import { after } from './loop.js';
+
+const $ = id => document.getElementById(id);
+let home = null;
+let backAction = null;
+
+export const ICONS = {
+  back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  lamp: '<svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.8.6 1.5 1.6 1.5 2.6V17h4v-.5c0-1 .7-2 1.5-2.6A6 6 0 0 0 12 3z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>',
+  lampOff: '<svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.8.6 1.5 1.6 1.5 2.6V17h4v-.5c0-1 .7-2 1.5-2.6A6 6 0 0 0 12 3z" fill="currentColor" opacity=".25"/><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.8.6 1.5 1.6 1.5 2.6V17h4v-.5c0-1 .7-2 1.5-2.6A6 6 0 0 0 12 3z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>',
+  sound: '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  muted: '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16.5 9.5l5 5M21.5 9.5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  left: '<svg viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  right: '<svg viewBox="0 0 24 24"><path d="M9.5 5.5L16 12l-6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  help: '<svg viewBox="0 0 24 24"><path d="M9.2 9a3 3 0 1 1 4.3 2.7c-.9.5-1.5 1.2-1.5 2.3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="18" r="1.4" fill="currentColor"/></svg>',
+};
+
+export function initUI() {
+  $('back').innerHTML = ICONS.back + '<span>Back</span>';
+  $('help-btn').innerHTML = ICONS.help;
+  $('turn-left').innerHTML = ICONS.left;
+  $('turn-right').innerHTML = ICONS.right;
+  $('turn-left').addEventListener('click', () => turn(-1));
+  $('turn-right').addEventListener('click', () => turn(1));
+  $('back').addEventListener('click', goBack);
+  $('lamp').addEventListener('click', () => {
+    store.lamps = !store.lamps;
+    save();
+    play('click');
+    syncButtons();
+  });
+  $('mute').addEventListener('click', () => {
+    store.muted = !store.muted;
+    setMuted(store.muted);
+    save();
+    syncButtons();
+    play('click');
+  });
+  $('help-btn').addEventListener('click', () => {
+    const dialog = $('help');
+    if (dialog.open) dialog.close(); else dialog.showModal();
+  });
+  $('help').addEventListener('click', e => {
+    if (e.target === $('help') || e.target.closest('[data-close]')) $('help').close();
+  });
+  setMuted(store.muted);
+  syncButtons();
+  onKey(e => {
+    if (e.key === 'Escape' && (S.focus || S.mode === 'outside')) { goBack(); return true; }
+    if (e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { turn(e.key === 'ArrowLeft' ? -1 : 1); return true; }
+    return false;
+  });
+  // A target too small to hit at this scale zooms in to its close-up first.
+  setZoomFirst((options, node, dry) => {
+    const cu = options?.closeup;
+    if (!cu || S.focus?.id === cu.id || activeCam().busy) return false;
+    const tiny = activeCam().s * (options.size ?? 40) < 26;
+    if (tiny && !dry) openCloseup(cu);
+    return tiny;
+  });
+  onResize(() => {
+    if (!S.focus) return;
+    const cam = activeCam();
+    Object.assign(cam, cam.framing(rectOf(S.focus), freeArea(), S.focus.pad ?? 0.06));
+  });
+}
+
+export function syncButtons() {
+  $('lamp').innerHTML = store.lamps ? ICONS.lamp : ICONS.lampOff;
+  $('lamp').setAttribute('aria-pressed', String(store.lamps));
+  $('lamp').title = store.lamps ? 'Dim the lamps' : 'Turn the lamps up';
+  $('lamp').setAttribute('aria-label', $('lamp').title);
+  $('mute').innerHTML = store.muted ? ICONS.muted : ICONS.sound;
+  $('mute').setAttribute('aria-pressed', String(!store.muted));
+  $('mute').title = store.muted ? 'Sound on' : 'Sound off';
+  $('mute').setAttribute('aria-label', $('mute').title);
+}
+
+// Turns the parlor to the next corner.
+export function turn(dir) {
+  if (S.mode !== 'room' || S.focus) return;
+  play('click');
+  roomCam.turn(dir);
+}
+
+// A close-up's rectangle, moved to the copy of it nearest the camera.
+const rectOf = def => {
+  const r = { ...(typeof def.rect === 'function' ? def.rect() : def.rect) };
+  if (S.mode === 'room') r.x = wrapNear(r.x + r.w / 2, roomCam.cx) - r.w / 2;
+  return r;
+};
+
+// A close-up: { id, rect: {x, y, w, h} or () => rect, pad, title,
+//               panel(container) -> cleanup?, opened(), closed() }
+export function openCloseup(def) {
+  if (S.focus?.id === def.id) return;
+  const cam = activeCam();
+  if (S.focus) endCloseup();
+  else home = { x: cam.x, y: cam.y, s: cam.s };
+  S.focus = def;
+  const panel = $('panel');
+  panel.innerHTML = '';
+  panel.hidden = !def.panel;
+  panel.className = def.panelClass || '';
+  if (def.panel) {
+    if (def.title) panel.insertAdjacentHTML('afterbegin', `<h2>${def.title}</h2>`);
+    def.cleanup = def.panel(panel) || null;
+  }
+  document.body.classList.add('closeup');
+  showBack(true);
+  cam.loose = true;
+  cam.moveTo(cam.framing(rectOf(def), freeArea(), def.pad ?? 0.06), 0.75, () => def.opened?.());
+}
+
+function endCloseup() {
+  const def = S.focus;
+  if (!def) return;
+  S.focus = null;
+  try { def.cleanup?.(); def.closed?.(); } catch (error) { console.error(error); }
+  const panel = $('panel');
+  panel.hidden = true;
+  panel.innerHTML = '';
+  document.body.classList.remove('closeup');
+}
+
+export function closeCloseup() {
+  if (!S.focus) return;
+  endCloseup();
+  const cam = activeCam();
+  const target = home || { x: cam.x, y: cam.y, s: cam.minS };
+  // Where we came from, kept inside the bounds (the window may have changed).
+  const probe = Object.assign(Object.create(Object.getPrototypeOf(cam)), cam, target, { loose: false });
+  probe.clampToBounds();
+  cam.moveTo({ x: probe.x, y: probe.y, s: probe.s }, 0.6, () => {
+    cam.loose = false;
+    cam.clampToBounds();
+  });
+  showBack(S.mode === 'outside');
+}
+
+export function goBack() {
+  play('click');
+  if (S.focus) closeCloseup();
+  else if (backAction) backAction();
+}
+
+// What Back does when no close-up is open (outside: go back in).
+export function setBackAction(fn, label = 'Back') {
+  backAction = fn;
+  $('back').querySelector('span').textContent = label;
+}
+
+export function showBack(show) {
+  $('back').hidden = !show;
+  if (show) $('back').querySelector('span').textContent = S.focus ? 'Back' : (S.mode === 'outside' ? 'Go inside' : 'Back');
+}
+
+export function panelEl() { return $('panel'); }
+
+let toastTimer = null;
+export function toast(text, seconds = 3.2) {
+  const t = $('toast');
+  t.textContent = text;
+  t.classList.add('show');
+  toastTimer?.();
+  toastTimer = after(seconds, () => t.classList.remove('show'));
+}
+
+// Builds a row of choice buttons in a panel. items: [{ id, label, html, title }]
+export function choiceRow(container, title, items, selected, onPick) {
+  const wrap = document.createElement('div');
+  wrap.className = 'row';
+  if (title) wrap.innerHTML = `<h3>${title}</h3>`;
+  const list = document.createElement('div');
+  list.className = 'choices';
+  for (const item of items) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'choice';
+    b.innerHTML = item.html ?? item.label;
+    b.title = item.title ?? item.label;
+    b.setAttribute('aria-label', item.title ?? item.label);
+    b.setAttribute('aria-pressed', String(item.id === selected));
+    b.dataset.id = item.id;
+    b.addEventListener('click', () => {
+      list.querySelectorAll('.choice').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+      onPick(item.id, b);
+    });
+    list.appendChild(b);
+  }
+  wrap.appendChild(list);
+  container.appendChild(wrap);
+  return list;
+}
+
+export function button(container, label, onClick, className = '') {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'tool ' + className;
+  b.innerHTML = label;
+  b.addEventListener('click', onClick);
+  container.appendChild(b);
+  return b;
+}
