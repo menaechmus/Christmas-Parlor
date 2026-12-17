@@ -71,6 +71,7 @@ export function initUI() {
   onResize(() => {
     placePanel(null);   // back to its usual place, then frame round it
     if (!S.focus) return;
+    fitPanel();
     const cam = activeCam();
     Object.assign(cam, cam.framing(rectOf(S.focus), freeArea(), S.focus.pad ?? 0.06));
   });
@@ -126,7 +127,17 @@ export function openCloseup(def) {
     panel.appendChild(head);
     head.querySelector('.panel-close').addEventListener('click', () => { play('click'); closeCloseup(); });
     movable(panel, head);
-    def.cleanup = def.panel(panel) || null;
+    // Below the title bar: a slot for tabs, then the contents. Only the
+    // contents could ever scroll, so the title bar and its x stay in view.
+    const tabBar = document.createElement('div');
+    tabBar.className = 'panel-tabs';
+    tabBar.hidden = true;
+    panel.appendChild(tabBar);
+    const body = document.createElement('div');
+    body.className = 'panel-body';
+    panel.appendChild(body);
+    def.cleanup = def.panel(body) || null;
+    fitPanel();
   }
   document.body.classList.add('closeup');
   showBack(true);
@@ -232,18 +243,121 @@ export function toast(text, seconds = 3.2) {
   toastTimer = after(seconds, () => t.classList.remove('show'));
 }
 
-// Builds a row of choice buttons in a panel. items: [{ id, label, html, title }]
+// --- tabs -------------------------------------------------------------------------------
+// A big panel's contents split into tabs: items [{ id, label, icon, build(pane), fill }]
+// (a `fill` pane, like the sheet music, takes whatever height is left).
+// The tab bar sits under the title bar; every pane is built at once (only
+// the chosen one shows), and the tab last shown comes back next time.
+const lastTab = new Map();
+export function tabs(box, items, { onShow } = {}) {
+  const panel = box.closest('#panel');
+  const bar = panel?.querySelector('.panel-tabs') ?? box.insertBefore(document.createElement('div'), box.firstChild);
+  bar.className = 'panel-tabs';
+  bar.hidden = false;
+  bar.setAttribute('role', 'tablist');
+  bar.innerHTML = '';
+  const key = S.focus?.id;
+  const panes = {}, buttons = {};
+  let current = null;
+  const show = (id, focus = false) => {
+    current = id;
+    for (const it of items) {
+      const on = it.id === id;
+      buttons[it.id].setAttribute('aria-selected', String(on));
+      buttons[it.id].tabIndex = on ? 0 : -1;
+      panes[it.id].hidden = !on;
+    }
+    if (key) lastTab.set(key, id);
+    if (focus) buttons[id].focus();
+    onShow?.(id, panes[id]);
+  };
+  for (const it of items) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'tab';
+    b.setAttribute('role', 'tab');
+    b.dataset.tab = it.id;
+    b.innerHTML = `${it.icon ? `<span class="ico" aria-hidden="true">${tight(it.icon)}</span>` : ''}<span class="lbl">${it.label}</span>`;
+    b.addEventListener('click', () => { if (current !== it.id) play('click'); show(it.id); });
+    b.addEventListener('keydown', e => {
+      const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+      if (!step) return;
+      const i = items.findIndex(x => x.id === current);
+      show(items[(i + step + items.length) % items.length].id, true);
+      e.preventDefault();
+      e.stopPropagation();   // the arrows switch tabs here, not turn the view
+    });
+    bar.appendChild(b);
+    buttons[it.id] = b;
+    const pane = document.createElement('div');
+    pane.className = 'pane';
+    pane.setAttribute('role', 'tabpanel');
+    pane.dataset.tab = it.id;
+    pane.setAttribute('aria-label', it.label);
+    if (it.fill) pane.classList.add('fill');
+    box.appendChild(pane);
+    panes[it.id] = pane;
+    it.build(pane);
+  }
+  show(items.some(x => x.id === lastTab.get(key)) ? lastTab.get(key) : items[0].id);
+  return { show, panes, get current() { return current; } };
+}
+
+// Fits the panel's contents without a scrollbar: tabbed contents get the
+// height of their tallest tab (so switching never makes the panel jump);
+// and if they would not fit, the panel goes compact, then tiny (smaller
+// tiles), and last of all bare (no hints). Call it again after rebuilding a panel.
+export function fitPanel() {
+  const panel = $('panel'), body = panel.querySelector('.panel-body');
+  if (!body || panel.hidden) return;
+  panel.classList.remove('compact', 'tiny', 'bare');
+  for (const level of ['', 'compact', 'tiny', 'bare']) {
+    if (level) panel.classList.add(level);
+    if (settle(panel, body) <= 1) return;
+  }
+}
+
+// Sizes the body for the current layout; returns how far it overflows.
+function settle(panel, body) {
+  body.style.height = '';
+  const cs = getComputedStyle(panel);
+  // (Heights here are border-box, like max-height; the side panel's is set by its top and bottom.)
+  const most = cs.maxHeight === 'none' ? panel.offsetHeight : parseFloat(cs.maxHeight);
+  const room = most - (panel.offsetHeight - body.offsetHeight);
+  const panes = [...body.querySelectorAll(':scope > .pane')];
+  if (panes.length < 2) return body.scrollHeight - room;
+  const shown = panes.find(p => !p.hidden);
+  let tallest = 0, worst = 0;
+  for (const p of panes) {
+    panes.forEach(q => { q.hidden = q !== p; });
+    const h = body.scrollHeight;
+    tallest = Math.max(tallest, h);
+    if (!p.classList.contains('fill')) worst = Math.max(worst, h);
+  }
+  panes.forEach(q => { q.hidden = q !== shown; });
+  body.style.height = `${Math.floor(Math.min(tallest, room))}px`;
+  return worst - room;
+}
+
+// A picture with a short label under it, for tiles and tool buttons. (The
+// spaces between the picture's tags go, so a button's text is just its name.)
+const tight = svg => svg.replace(/>\s+</g, '><');
+const withIcon = (icon, label) => `<span class="ico" aria-hidden="true">${tight(icon)}</span><span class="lbl">${label}</span>`;
+
+// Builds a row of choice buttons in a panel. items: [{ id, label, html, title, icon }]
+// With icons, they are tiles: the picture above its name.
 export function choiceRow(container, title, items, selected, onPick) {
   const wrap = document.createElement('div');
   wrap.className = 'row';
   if (title) wrap.innerHTML = `<h3>${title}</h3>`;
   const list = document.createElement('div');
-  list.className = 'choices';
+  const tiles = items.some(it => it.icon);
+  list.className = tiles ? 'choices tiles' : 'choices';
   for (const item of items) {
     const b = document.createElement('button');
     b.type = 'button';
-    b.className = 'choice';
-    b.innerHTML = item.html ?? item.label;
+    b.className = tiles ? 'choice tile' : 'choice';
+    b.innerHTML = item.icon ? withIcon(item.icon, item.label) : (item.html ?? item.label);
     b.title = item.title ?? item.label;
     b.setAttribute('aria-label', item.title ?? item.label);
     b.setAttribute('aria-pressed', String(item.id === selected));
@@ -259,12 +373,43 @@ export function choiceRow(container, title, items, selected, onPick) {
   return list;
 }
 
-export function button(container, label, onClick, className = '') {
+// A row of on/off tiles (each toggles by itself). items: [{ id, label, icon, on }];
+// onToggle(id) returns whether it is now on.
+export function toggleRow(container, title, items, onToggle) {
+  const wrap = document.createElement('div');
+  wrap.className = 'row';
+  if (title) wrap.innerHTML = `<h3>${title}</h3>`;
+  const list = document.createElement('div');
+  list.className = 'choices tiles';
+  for (const item of items) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'choice tile';
+    b.innerHTML = withIcon(item.icon, item.label);
+    b.title = item.label;
+    b.setAttribute('aria-label', item.label);
+    b.setAttribute('aria-pressed', String(!!item.on));
+    b.dataset.id = item.id;
+    b.addEventListener('click', () => b.setAttribute('aria-pressed', String(!!onToggle(item.id, b))));
+    list.appendChild(b);
+  }
+  wrap.appendChild(list);
+  container.appendChild(wrap);
+  return list;
+}
+
+// A tool button; with an icon, the picture comes before its label.
+export function button(container, label, onClick, className = '', icon = '') {
   const b = document.createElement('button');
   b.type = 'button';
-  b.className = 'tool ' + className;
-  b.innerHTML = label;
+  b.className = `tool ${className}${icon ? ' with-icon' : ''}`;
+  b.innerHTML = icon ? withIcon(icon, label) : label;
   b.addEventListener('click', onClick);
   container.appendChild(b);
   return b;
+}
+
+// Changes a button's words, keeping its icon.
+export function relabel(b, text) {
+  (b.querySelector('.lbl') || b).textContent = text;
 }

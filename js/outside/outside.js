@@ -9,6 +9,7 @@ import { hit, interceptTaps } from '../core/input.js';
 import { play } from '../core/sound.js';
 import { setBackAction, showBack, closeCloseup, toast } from '../core/ui.js';
 import { wallPoint } from '../core/pano.js';
+import { ICON } from '../core/icons.js';
 
 const $ = id => document.getElementById(id);
 let home = null, busy = false;
@@ -19,6 +20,13 @@ export function yardAction(name, fn) { actions[name] = fn; }
 
 export function init() {
   hit(S.doorPanel, { label: 'Front door: step outside', size: 60, tap: goOutside });
+  // A picture on each of the yard's buttons.
+  for (const [act, ic] of [['dress', ICON.snowman], ['throw', ICON.snowball], ['sled', ICON.sled]]) {
+    const b = $('yardbar').querySelector(`[data-act="${act}"]`);
+    if (!b) continue;
+    b.classList.add('with-icon');
+    b.innerHTML = `<span class="ico" aria-hidden="true">${ic}</span><span class="lbl">${b.textContent}</span>`;
+  }
   $('yardbar').addEventListener('click', e => {
     const b = e.target.closest('button[data-act]');
     if (b) actions[b.dataset.act]?.(b);

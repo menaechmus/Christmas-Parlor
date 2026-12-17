@@ -13,9 +13,10 @@ import { store, save } from '../core/store.js';
 import { play } from '../core/sound.js';
 import { emit } from '../core/fx.js';
 import { addLight, addGlow } from '../core/lighting.js';
-import { openCloseup, choiceRow, button, toast } from '../core/ui.js';
+import { openCloseup, choiceRow, button, toast, tabs, relabel } from '../core/ui.js';
+import { ICON, icon } from '../core/icons.js';
 import { part } from './room.js';
-import { addBulb, MODES, MODE_NAMES, lightsPower } from './lights.js';
+import { addBulb, MODES, MODE_NAMES, SCHEMES, lightsPower } from './lights.js';
 import { CONE, BOW } from './decor.js';
 
 export const TREE_X = 750;
@@ -397,44 +398,74 @@ const PALETTE = [
   ['cone', '#6b4226'], ['flake', '#fff'], ['bird', '#c1272d'], ['carousel', '#c1272d'],
 ];
 
+// Pictures for the lights: a little string of four bulbs, lit by the mode
+// (bright or dim, with a twinkle, a chase arrow or a fade), or in each colour scheme.
+function bulbString(colors, levels, extra = '') {
+  let out = '<path d="M2 7Q8 11 14 7T26 7T38 7T46 7" fill="none" stroke="#2f5a3a" stroke-width="1.2"/>';
+  levels.forEach((v, i) => {
+    const x = 6 + i * 11.4, y = 8.6 + (i % 2 ? -1 : 1) * 0.8, c = v > 0.05 ? colors[i % colors.length] : '#6a7080';
+    if (v > 0.5) out += `<circle cx="${x}" cy="${y + 7}" r="7" fill="${c}" opacity="${(0.3 * v).toFixed(2)}"/>`;
+    out += `<rect x="${x - 1.6}" y="${y - 1}" width="3.2" height="2.6" rx=".6" fill="#2f5a3a"/>`;
+    out += `<path d="M${x} ${y + 1.4}c-3.2 1.2 -3.4 6.6 0 8.6c3.4 -2 3.2 -7.4 0 -8.6z" fill="${c}" opacity="${Math.max(0.35, v).toFixed(2)}"/>`;
+  });
+  return icon('0 0 48 26', out + extra);
+}
+const MULTI = SCHEMES.multi;
+const MODE_ICON = {
+  twinkle: bulbString(MULTI, [1, 0.4, 1, 0.55], '<path d="M41 18l1 2.4l2.4 1l-2.4 1l-1 2.4l-1 -2.4l-2.4 -1l2.4 -1z" fill="#fff"/>'),
+  chase: bulbString(MULTI, [1, 1, 0.3, 0.3], '<path d="M30 23h12M39 20.6l3 2.4l-3 2.4" stroke="#e8c46a" stroke-width="1.4" fill="none" stroke-linecap="round"/>'),
+  fade: bulbString(MULTI, [1, 0.75, 0.5, 0.25]),
+  steady: bulbString(MULTI, [1, 1, 1, 1]),
+  off: bulbString(MULTI, [0, 0, 0, 0]),
+};
+const ornamentIcon = (kind, color) => icon('-8 -1 16 17', `<defs><radialGradient id="ballShine-t${kind}" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#fff" stop-opacity=".85"/><stop offset=".3" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>${ornamentArt(kind, color).replace(/url\(#ballShine\)/g, `url(#ballShine-t${kind})`)}`);
+
 const closeup = {
   id: 'tree',
   title: 'Decorate the tree',
   rect: () => ({ x: base.x - 250, y: base.y - 262 * k, w: 500, h: 280 * k }),
   pad: 0.02,
   panel(box) {
-    box.insertAdjacentHTML('beforeend', '<p>Drag an ornament onto the tree. Drag one off the tree to take it away.</p>');
-    const pal = document.createElement('div');
-    pal.className = 'palette';
-    for (const [kind, color] of PALETTE) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'item';
-      b.setAttribute('aria-label', `Add a ${kind === 'ball' ? 'glass ball' : kind} ornament`);
-      b.innerHTML = `<svg viewBox="-8 -1 16 17"><defs><radialGradient id="ballShine-p" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#fff" stop-opacity=".85"/><stop offset=".3" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>${ornamentArt(kind, color).replace(/url\(#ballShine\)/g, 'url(#ballShine-p)')}</svg>`;
-      paletteDrag(b, kind, color);
-      pal.appendChild(b);
-    }
-    box.appendChild(pal);
-    choiceRow(box, 'Lights', MODES.map(m => ({ id: m, label: MODE_NAMES[m] })), store.lightMode, id => { store.lightMode = id; save(); play('click'); });
-    choiceRow(box, 'Colours', [{ id: 'multi', label: 'Many colours' }, { id: 'warm', label: 'Warm white' }, { id: 'blue', label: 'Icy blue' }], store.lightColors, id => { store.lightColors = id; save(); play('click'); });
-    const tools = document.createElement('div');
-    tools.className = 'tools';
-    box.appendChild(tools);
-    let armed = null;
-    const confirmTwice = (b, label, sure, action) => {
-      b.addEventListener('click', () => {
-        if (armed === b) { action(); armed = null; b.textContent = label; return; }
-        if (armed) armed.textContent = armed.dataset.label;
-        armed = b; b.dataset.label = label; b.textContent = sure;
-      });
-    };
-    const reset = button(tools, 'Start again', () => {}, 'warn');
-    confirmTwice(reset, 'Start again', 'Tap again to reset', () => { resetTo(defaults()); store.ornaments = null; save(); play('sparkle'); });
-    const clear = button(tools, 'Take all off', () => {}, 'warn');
-    confirmTwice(clear, 'Take all off', 'Tap again to clear', () => { resetTo([]); persistAll(); play('pop'); });
+    tabs(box, [
+      { id: 'ornaments', label: 'Ornaments', icon: ornamentIcon('ball', '#c1272d'), build: ornamentsPane },
+      { id: 'lights', label: 'Lights', icon: ICON.bulb, build: pane => {
+        choiceRow(pane, 'Lights', MODES.map(m => ({ id: m, label: MODE_NAMES[m], icon: MODE_ICON[m] })), store.lightMode, id => { store.lightMode = id; save(); play('click'); });
+        choiceRow(pane, 'Colours', [['multi', 'Many colours'], ['warm', 'Warm white'], ['blue', 'Icy blue']].map(([id, label]) => ({ id, label, icon: bulbString(SCHEMES[id], [1, 1, 1, 1]) })), store.lightColors, id => { store.lightColors = id; save(); play('click'); });
+      } },
+    ]);
   },
 };
+
+function ornamentsPane(box) {
+  box.insertAdjacentHTML('beforeend', '<p>Drag an ornament onto the tree. Drag one off the tree to take it away.</p>');
+  const pal = document.createElement('div');
+  pal.className = 'palette';
+  for (const [kind, color] of PALETTE) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'item';
+    b.setAttribute('aria-label', `Add a ${kind === 'ball' ? 'glass ball' : kind} ornament`);
+    b.innerHTML = `<svg viewBox="-8 -1 16 17"><defs><radialGradient id="ballShine-p" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#fff" stop-opacity=".85"/><stop offset=".3" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>${ornamentArt(kind, color).replace(/url\(#ballShine\)/g, 'url(#ballShine-p)')}</svg>`;
+    paletteDrag(b, kind, color);
+    pal.appendChild(b);
+  }
+  box.appendChild(pal);
+  const tools = document.createElement('div');
+  tools.className = 'tools';
+  box.appendChild(tools);
+  let armed = null;
+  const confirmTwice = (b, label, sure, action) => {
+    b.addEventListener('click', () => {
+      if (armed === b) { action(); armed = null; relabel(b, label); return; }
+      if (armed) relabel(armed, armed.dataset.label);
+      armed = b; b.dataset.label = label; relabel(b, sure);
+    });
+  };
+  const reset = button(tools, 'Start again', () => {}, 'warn', ICON.again);
+  confirmTwice(reset, 'Start again', 'Tap again to reset', () => { resetTo(defaults()); store.ornaments = null; save(); play('sparkle'); });
+  const clear = button(tools, 'Take all off', () => {}, 'warn', ICON.clear);
+  confirmTwice(clear, 'Take all off', 'Tap again to clear', () => { resetTo([]); persistAll(); play('pop'); });
+}
 
 // Dragging an ornament from the tray onto the tree. A plain tap puts it in
 // a free spot instead.

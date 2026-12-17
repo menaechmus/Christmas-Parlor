@@ -157,8 +157,12 @@ body.closeup .turn, body.outside .turn { display: none; }
   transform: translateX(-50%);
   bottom: calc(10px + env(safe-area-inset-bottom));
   width: min(760px, calc(100% - 20px));
-  max-height: 44vh;
-  overflow-y: auto;
+  max-height: 46vh;
+  /* A column: the title bar (with its x) and the tabs stay put; only the
+     contents below could scroll, and the tabs see that they rarely need to. */
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   padding: 12px 14px 14px;
   border-radius: 18px;
   background: var(--panel);
@@ -185,10 +189,9 @@ body.closeup .turn, body.outside .turn { display: none; }
 #panel p { margin: 4px 0 8px; color: var(--ink-dim); font-size: 0.9rem; }
 .choices {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  overflow-x: auto;
   padding: 2px 2px 6px;
-  scrollbar-width: thin;
 }
 .choice {
   flex: none;
@@ -204,8 +207,26 @@ body.closeup .turn, body.outside .turn { display: none; }
 .choice[aria-pressed="true"] { border-color: var(--gold); background: rgba(120, 70, 30, 0.75); box-shadow: 0 0 0 2px rgba(232, 196, 106, 0.4); }
 .tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .tool { padding: 10px 16px; font-weight: 600; min-height: 44px; }
+.tool.with-icon { display: inline-flex; align-items: center; gap: 8px; padding-left: 10px; }
+.tool .ico svg { width: 26px; height: 26px; display: block; }
+/* Picture tiles: the picture above its name. */
+.choice.tile {
+  width: 84px;
+  height: auto;
+  min-height: 84px;
+  padding: 5px 3px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 3px;
+}
+.choice.tile .ico { display: grid; place-items: center; width: 66px; height: 56px; border-radius: 10px; background: rgba(255, 255, 255, 0.07); }
+.choice.tile .ico svg { width: 64px; height: 54px; }
+.choice.tile .lbl { font-size: 0.72rem; line-height: 1.15; text-align: center; color: var(--ink); }
+.choice.tile[aria-pressed="true"] .ico { background: rgba(255, 236, 190, 0.16); }
 .tool.warn { border-color: rgba(255, 120, 110, 0.5); }
-.palette { display: flex; gap: 6px; overflow-x: auto; padding: 4px 2px 8px; touch-action: pan-x; }
+.palette { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 2px 8px; }
 .palette .item {
   flex: none;
   width: 56px;
@@ -236,13 +257,21 @@ body.closeup .turn, body.outside .turn { display: none; }
 
 /* A side panel when the screen is short and wide (a phone on its side). */
 @media (max-height: 520px) and (orientation: landscape) {
+  .choice.tile { width: 62px; min-height: 64px; padding: 3px 2px 4px; }
+  .choice.tile .ico { width: 44px; height: 36px; }
+  .choice.tile .ico svg { width: 42px; height: 34px; }
+  .choice.tile .lbl { font-size: 0.66rem; }
+  .palette .item { width: 46px; height: 46px; }
+  .palette .item svg { width: 36px; height: 36px; }
+  #panel .tab { flex-direction: column; gap: 0; padding: 2px 2px; font-size: 0.62rem; line-height: 1.1; }
+  #panel .tab .ico svg { width: 22px; height: 17px; }
   #panel {
     left: auto;
     right: calc(10px + env(safe-area-inset-right));
     transform: none;
     top: calc(var(--top) + 54px);
     bottom: calc(10px + env(safe-area-inset-bottom));
-    width: min(300px, 42vw);
+    width: min(380px, 46vw);
     max-height: none;
   }
 }
@@ -432,9 +461,12 @@ body.throwing #stage { cursor: crosshair; }
   background: #fbf6ea;
   box-shadow: inset 0 0 0 1px #d8ccb0, 0 2px 10px rgba(0, 0, 0, 0.35);
   color: #2a1a10;
-  max-height: 23vh;
+  max-height: min(30vh, 300px);
   overflow-y: auto;
+  /* It follows the lit note by itself (piano.js), so no scrollbar. */
+  scrollbar-width: none;
 }
+#panel .sheet::-webkit-scrollbar { display: none; }
 #panel .sheet svg { display: block; width: 100%; height: auto; }
 .sheet .n, .pianoSheet .n { color: #2a1a10; transition: opacity 0.2s; }
 .sheet .n .glow, .pianoSheet .n .glow { opacity: 0; }
@@ -444,6 +476,7 @@ body.throwing #stage { cursor: crosshair; }
 
 /* --- the panel's title bar: drag to move, x to close ---------------------------- */
 #panel .panel-head {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -482,3 +515,83 @@ body.throwing #stage { cursor: crosshair; }
 #panel .panel-close:hover { background: rgba(255, 255, 255, 0.18); }
 #panel .panel-close:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 #panel .panel-close svg { width: 18px; height: 18px; }
+
+/* --- tabs, and the scrolling body under them ------------------------------------- */
+#panel .panel-tabs {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  margin: 0 -2px 10px;
+  padding: 0 0 9px;
+  border-bottom: 1px solid var(--panel-edge);
+}
+#panel .panel-tabs[hidden] { display: none; }
+#panel .tab {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 4px 4px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--ink-dim);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+#panel .tab .ico svg { width: 34px; height: 28px; display: block; }
+#panel .tab:hover { border-color: var(--panel-edge); color: var(--ink); }
+#panel .tab[aria-selected="true"] { color: var(--ink); border-color: var(--gold); background: rgba(120, 70, 30, 0.75); }
+#panel .tab:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+#panel .tab .lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+#panel .panel-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0 -4px;
+  padding: 0 4px;
+}
+#panel .pane { display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: 26px; }
+#panel .pane > p, #panel .pane > .palette, #panel .pane > .sheet { flex-basis: 100%; }
+#panel .pane[hidden] { display: none; }
+/* Narrow screens: tabs a little tighter, tiles four to a row. */
+@media (max-width: 480px) {
+  #panel .tab { gap: 3px; padding: 4px 2px; font-size: 0.72rem; }
+  #panel .tab .ico svg { width: 26px; height: 22px; }
+  .choice.tile { width: 76px; min-height: 78px; }
+  .choice.tile .ico { width: 60px; height: 50px; }
+  .choice.tile .ico svg { width: 58px; height: 48px; }
+}
+/* A pane that takes the height left (the sheet music). */
+#panel .pane.fill { flex-direction: column; flex-wrap: nowrap; align-items: stretch; height: 100%; }
+#panel .pane.fill > .tools { align-self: flex-start; }
+#panel .pane.fill > .sheet { flex: 1 1 auto; min-height: 60px; max-height: none; }
+#panel .pane.fill > .tools { flex: none; }
+
+/* When the contents would not fit, the panel goes compact, then tiny (ui.js fitPanel). */
+#panel.compact h3 { margin: 4px 0 4px; }
+#panel.compact .choice.tile { width: 70px; min-height: 68px; }
+#panel.compact .choice.tile .ico { width: 54px; height: 42px; }
+#panel.compact .choice.tile .ico svg { width: 52px; height: 40px; }
+#panel.compact .palette .item { width: 48px; height: 48px; }
+#panel.compact .palette .item svg { width: 38px; height: 38px; }
+#panel.compact .tool { min-height: 40px; padding: 7px 12px; }
+#panel.compact .tools { margin-top: 4px; }
+#panel.compact .field input { height: 40px; }
+#panel.tiny .choice.tile { width: 60px; min-height: 58px; padding: 3px 2px 4px; gap: 2px; }
+#panel.tiny .choice.tile .ico { width: 46px; height: 34px; }
+#panel.tiny .choice.tile .ico svg { width: 44px; height: 32px; }
+#panel.tiny .choice.tile .lbl { font-size: 0.64rem; }
+#panel.tiny .palette .item { width: 42px; height: 42px; }
+#panel.tiny .palette .item svg { width: 34px; height: 34px; }
+#panel.tiny .tool { min-height: 36px; padding: 5px 10px; font-size: 0.86rem; }
+#panel.tiny .tool .ico svg { width: 22px; height: 22px; }
+#panel.bare .pane > p:not(.status), #panel.bare .panel-body > p:not(.status), #panel.bare .pane h3 { display: none; }
+#panel.bare .palette { gap: 4px; }
+#panel.bare .palette .item { width: 38px; height: 38px; }
+#panel.bare .palette .item svg { width: 31px; height: 31px; }
+#panel.tiny .panel-tabs { margin-bottom: 6px; padding-bottom: 6px; }

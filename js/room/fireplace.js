@@ -14,6 +14,7 @@ import { play } from '../core/sound.js';
 import { emit } from '../core/fx.js';
 import { addLight, addGlow } from '../core/lighting.js';
 import { openCloseup, button } from '../core/ui.js';
+import { ICON } from '../core/icons.js';
 import { part } from './room.js';
 import { garland, swagPoints, wallWreath, floorPoinsettia } from './decor.js';
 import { flame, TAPER } from './flame.js';
@@ -324,8 +325,8 @@ const closeup = {
     const tools = document.createElement('div');
     tools.className = 'tools';
     box.appendChild(tools);
-    button(tools, 'Put on a log', () => tossLog());
-    button(tools, 'Poke the fire', () => poke(true));
+    button(tools, 'Put on a log', () => tossLog(), '', ICON.log);
+    button(tools, 'Poke the fire', () => poke(true), '', ICON.poker);
   },
 };
 export const fireApi = { fire, addLog, poke, closeup, center: () => center };

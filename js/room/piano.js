@@ -14,7 +14,8 @@ import { emit } from '../core/fx.js';
 import { music, playSong, stopSong, songBeat } from '../core/music.js';
 import { CAROLS, freq } from '../core/carols.js';
 import { store, save } from '../core/store.js';
-import { openCloseup, choiceRow, button, toast } from '../core/ui.js';
+import { openCloseup, choiceRow, button, toast, tabs } from '../core/ui.js';
+import { ICON, icon } from '../core/icons.js';
 import { part } from './room.js';
 import { poinsettia } from './decor.js';
 import { sheetSvg, lightNote } from './sheet.js';
@@ -307,6 +308,35 @@ function drawBench() {
 }
 
 // --- the close-up ------------------------------------------------------------------------------------------
+// A picture for each carol.
+const CAROL_ICON = {
+  'Jingle Bells': icon('0 0 32 28', `<path d="M16 4q-6 1 -7 9q0 5 -3 7h12q-3 -2 -3 -7q0 -6 1 -9z" fill="#e0b040" transform="rotate(-14 12 14)"/>
+    <path d="M17 4q6 1 7 9q0 5 3 7h-12q3 -2 3 -7q0 -6 -1 -9z" fill="#f0c858" transform="rotate(14 20 14)"/>
+    <circle cx="11" cy="22" r="2" fill="#a07820"/><circle cx="21" cy="22" r="2" fill="#a07820"/>
+    <path d="M16 5l-5 -3l1 5zM16 5l5 -3l-1 5z" fill="#c1272d"/><circle cx="16" cy="5" r="1.8" fill="#9a1622"/>`),
+  'Deck the Halls': icon('0 0 32 28', `<path d="M15 15q-6 -10 -13 -8q2 2 1 4q3 0 2 3q3 -1 3 2q3 -2 7 -1z" fill="#2f7a3e"/>
+    <path d="M17 15q6 -10 13 -8q-2 2 -1 4q-3 0 -2 3q-3 -1 -3 2q-3 -2 -7 -1z" fill="#246a33"/>
+    <path d="M5 8q5 3 10 7M27 8q-5 3 -10 7" stroke="#1a4a26" stroke-width=".8" fill="none"/>
+    <circle cx="13.6" cy="17" r="3" fill="#d42a33"/><circle cx="18.4" cy="17" r="3" fill="#c1272d"/><circle cx="16" cy="20.6" r="3" fill="#e03a40"/><circle cx="15" cy="19.6" r=".9" fill="#fff" opacity=".7"/>`),
+  'We Wish You a Merry Christmas': icon('0 0 32 28', `<ellipse cx="16" cy="24" rx="12" ry="2.6" fill="#e8e0d0"/><path d="M5 23q0 -15 11 -15t11 15z" fill="#6a3a1e"/>
+    <path d="M7 15q2 -6 9 -6t9 6q-2 2 -3 0q-1 3 -3 1q-1 3 -3 0q-2 3 -3 0q-2 2 -3 -1q-2 2 -3 0z" fill="#fbf6ea"/>
+    <circle cx="11" cy="19" r=".9" fill="#2a160a"/><circle cx="17" cy="20" r=".9" fill="#2a160a"/><circle cx="21" cy="18" r=".9" fill="#2a160a"/>
+    <path d="M16 8q-4 -4 -7 -2q3 1 7 2M16 8q4 -4 7 -2q-3 1 -7 2" fill="#2f7a3e"/><circle cx="16" cy="7.4" r="1.6" fill="#d42a33"/>`),
+  'Good King Wenceslas': icon('0 0 32 28', `<path d="M5 21l-1 -13l6 6l6 -9l6 9l6 -6l-1 13z" fill="#e0b040"/><rect x="5" y="20" width="22" height="4" rx="1" fill="#c99a2a"/>
+    <circle cx="4" cy="8" r="1.6" fill="#f4d878"/><circle cx="16" cy="5" r="1.8" fill="#f4d878"/><circle cx="28" cy="8" r="1.6" fill="#f4d878"/>
+    <circle cx="10" cy="22" r="1.3" fill="#c1272d"/><circle cx="16" cy="22" r="1.4" fill="#2f6fb0"/><circle cx="22" cy="22" r="1.3" fill="#2f7a3e"/>`),
+  'O Christmas Tree': icon('0 0 32 28', `<rect x="14.5" y="22" width="3" height="4" fill="#6b4226"/><path d="M16 4l6 8h-3l5 6h-3l5 6h-20l5 -6h-3l5 -6h-3z" fill="#2f6b3a"/>
+    <path d="M16 4l6 8h-3l5 6h-3l5 6h-10z" fill="#24572f"/><circle cx="12" cy="20" r="1.3" fill="#d42a33"/><circle cx="19" cy="15" r="1.3" fill="#e0b040"/><circle cx="15" cy="12" r="1.2" fill="#4d8fe0"/><circle cx="21" cy="21" r="1.3" fill="#e0b040"/>
+    <path d="M16 1l1 2.2l2.4 .3l-1.8 1.6l.5 2.4l-2.1 -1.2l-2.1 1.2l.5 -2.4l-1.8 -1.6l2.4 -.3z" fill="#ffd54a"/>`),
+  'Silent Night': icon('0 0 32 28', `<path d="M2 27q14 -9 28 0z" fill="#3a4a7a"/><path d="M9 23v-6l7 -5l7 5v6z" fill="#7a4a2a"/><path d="M8 17.6l8 -6l8 6" stroke="#e9eefb" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+    <rect x="14" y="18" width="4" height="5" fill="#ffd27a"/>
+    <path d="M16 1l1.2 4.4l4.4 1.2l-4.4 1.2l-1.2 4.4l-1.2 -4.4l-4.4 -1.2l4.4 -1.2z" fill="#fff4c0"/><circle cx="16" cy="6.6" r="1.6" fill="#fff"/>`),
+  'Joy to the World': icon('0 0 32 28', `<path d="M3 13h14l9 -7v18l-9 -7h-14z" fill="#e0b040"/><path d="M3 13v4" stroke="#a07820" stroke-width="2"/>
+    <path d="M7 17h10v6q-5 3 -10 0z" fill="#c1272d"/><path d="M8 19h8" stroke="#e0b040" stroke-width="1"/>
+    <path d="M28 8l2 -2M29 15h2.4M28 22l2 2" stroke="#ffd54a" stroke-width="1.4" stroke-linecap="round"/>`),
+};
+const SHORT = { 'We Wish You a Merry Christmas': 'We Wish You…' };
+
 const closeup = {
   id: 'piano',
   title: 'The piano',
@@ -318,17 +348,26 @@ const closeup = {
   },
   pad: 0.03,
   panel(box) {
-    box.insertAdjacentHTML('beforeend', '<p>Tap the keys or slide along them (or use your keyboard, A to K). Or choose a carol to play:</p>');
-    choiceRow(box, '', CAROLS.map((c, i) => ({ id: i, label: c.title })), music.playing && music.from === 'piano' ? music.index : -1, id => playCarol(Number(id)));
-    const tools = document.createElement('div');
-    tools.className = 'tools';
-    box.appendChild(tools);
-    button(tools, 'Stop', () => { if (music.from === 'piano') stopSong(); });
-    panelSheet = document.createElement('div');
-    panelSheet.className = 'sheet';
-    box.appendChild(panelSheet);
-    requestAnimationFrame(() => showSong(store.piano));
-    showSong(store.piano);
+    const t = tabs(box, [
+      { id: 'carols', label: 'Carols', icon: ICON.note, build: pane => {
+        pane.insertAdjacentHTML('beforeend', '<p>Tap or slide along the keys (or press A to K), or pick a carol:</p>');
+        choiceRow(pane, '', CAROLS.map((c, i) => ({ id: i, label: SHORT[c.title] ?? c.title, title: c.title, icon: CAROL_ICON[c.title] ?? ICON.note })),
+          music.playing && music.from === 'piano' ? music.index : -1, id => { playCarol(Number(id)); t.show('sheet'); });
+      } },
+      { id: 'sheet', label: 'Sheet music', icon: ICON.sheet, fill: true, build: pane => {
+        panelSheet = document.createElement('div');
+        panelSheet.className = 'sheet';
+        pane.appendChild(panelSheet);
+        const tools = document.createElement('div');
+        tools.className = 'tools';
+        pane.appendChild(tools);
+        button(tools, 'Stop', () => { if (music.from === 'piano') stopSong(); }, '', ICON.stop);
+        showSong(store.piano);
+      } },
+    ], {
+      // Drawn again to fit the width it has once it shows.
+      onShow: id => { if (id === 'sheet') requestAnimationFrame(() => { if (panelSheet) showSong(shownSong >= 0 ? shownSong : store.piano); }); },
+    });
     return () => { panelSheet = null; };
   },
 };

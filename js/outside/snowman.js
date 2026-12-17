@@ -18,7 +18,8 @@ import { roomCam, yardCam } from '../core/camera.js';
 import { store, save } from '../core/store.js';
 import { play } from '../core/sound.js';
 import { emit } from '../core/fx.js';
-import { openCloseup, choiceRow, button } from '../core/ui.js';
+import { openCloseup, choiceRow, toggleRow, button, tabs } from '../core/ui.js';
+import { ICON } from '../core/icons.js';
 import { yardAction } from './outside.js';
 import { wrapNear } from '../core/pano.js';
 
@@ -76,9 +77,18 @@ const size = m => store[m.key].size;
 const other = m => men.find(o => o !== m);
 
 function build(m) {
-  const o = store[m.key];
-  const scarf = SCARVES[o.scarf] ?? SCARVES.red;
-  m.node.innerHTML = `
+  m.node.innerHTML = figure(store[m.key]);
+  const q = s => m.node.querySelector(s);
+  m.parts = { head: q('.head'), headRoot: q('.headRoot'), hat: q('.hat'), hatRoot: q('.hatRoot'), hatLook: q('.hatLook'), eyes: q('.eyes'), armL: q('.armL'), armR: q('.armR') };
+  m.last = {};
+  draw(m, time.t);
+}
+
+// A snowman in outfit o (feet at 0,0). `still`: with the hat in place, for
+// the wardrobe's pictures (in the yard, draw() places it as it moves).
+function figure(o, still = false) {
+  const scarf = o.scarf in SCARVES ? SCARVES[o.scarf] : SCARVES.red;   // ('none' is null: no scarf)
+  return `
     <ellipse cx="0" cy="2" rx="42" ry="8" fill="#9aa8c8" opacity=".55"/>
     <g class="armL">${arm(o.arms, -1)}</g>
     <circle cx="0" cy="-30" r="31" fill="url(#snowBall)"/>
@@ -96,11 +106,7 @@ function build(m) {
     </g></g>
     ${scarf ? `<g class="scarf"><path d="M-17 -101C-8 -96 8 -96 17 -101L17 -95C8 -90 -8 -90 -17 -95Z" fill="${scarf[0]}"/>
       <path d="M6 -96L10 -76L16 -78L12 -96Z" fill="${scarf[0]}"/>${o.scarf === 'striped' ? `<path d="M-12 -98v5M-4 -97v5M4 -97v5M12 -98v5M7 -88h7M8 -82h7" stroke="${scarf[1]}" stroke-width="2.4"/>` : `<path d="M8 -80h7" stroke="${scarf[1]}" stroke-width="1.4"/>`}</g>` : ''}
-    <g class="hatRoot"><g class="hatLook"><g class="hat">${HATS[o.hat] ?? HATS.top}</g></g></g>`;
-  const q = s => m.node.querySelector(s);
-  m.parts = { head: q('.head'), headRoot: q('.headRoot'), hat: q('.hat'), hatRoot: q('.hatRoot'), hatLook: q('.hatLook'), eyes: q('.eyes'), armL: q('.armL'), armR: q('.armR') };
-  m.last = {};
-  draw(m, time.t);
+    <g class="hatRoot"><g class="hatLook"><g class="hat"${still ? ' transform="translate(0 -128)"' : ''}>${HATS[o.hat] ?? HATS.top}</g></g></g>`;
 }
 
 function arm(kind, side) {
@@ -426,6 +432,20 @@ function chat() {
 }
 
 // --- wardrobes ------------------------------------------------------------------------------------
+// Each choice is a picture: a little snowman wearing it, cropped to the part
+// it dresses.
+const VIEWS = { hat: '-26 -156 52 50', face: '-23 -137 46 42', scarf: '-30 -136 60 64', arms: '-58 -134 116 104', body: '-28 -106 56 54' };
+const BARE = { hat: 'none', scarf: 'none', nose: 'carrot', arms: 'none', buttons: 'none', extras: [] };
+const look = (view, change) => `<svg viewBox="${VIEWS[view]}" aria-hidden="true" focusable="false">${figure({ ...BARE, ...change }, true)}</svg>`;
+const OPTIONS = {
+  hat: [['top', 'Top hat'], ['beanie', 'Beanie'], ['santa', 'Santa hat'], ['bucket', 'Bucket'], ['none', 'None']],
+  scarf: [['red', 'Red'], ['green', 'Green'], ['blue', 'Blue'], ['striped', 'Striped'], ['none', 'None']],
+  nose: [['carrot', 'Carrot'], ['pinecone', 'Pine cone'], ['button', 'Button']],
+  arms: [['sticks', 'Sticks'], ['mittens', 'Mittens'], ['broom', 'Broom'], ['none', 'None']],
+  buttons: [['coal', 'Coal'], ['buttons', 'Buttons'], ['none', 'None']],
+};
+const VIEW_OF = { hat: 'hat', scarf: 'scarf', nose: 'face', arms: 'arms', buttons: 'body' };
+
 function wardrobe(m) {
   return {
     id: m.id,
@@ -436,29 +456,29 @@ function wardrobe(m) {
       const o = store[m.key];
       const at = () => toWorld(m, 0, -80);
       const set = (key, id) => { o[key] = id; save(); build(m); play('place', at()); emit('flake', m.x, m.y - 80 * size(m), 8, { space: 'world', spread: 60 }); };
-      const tools = document.createElement('div');
-      tools.className = 'tools';
-      box.appendChild(tools);
-      button(tools, 'Smaller', () => { o.size = Math.max(0.7, Math.round((o.size - 0.1) * 100) / 100); save(); play('crunch', at()); });
-      button(tools, 'Bigger', () => { o.size = Math.min(1.35, Math.round((o.size + 0.1) * 100) / 100); save(); play('crunch', at()); });
-      choiceRow(box, 'Hat', [{ id: 'top', label: 'Top hat' }, { id: 'beanie', label: 'Beanie' }, { id: 'santa', label: 'Santa hat' }, { id: 'bucket', label: 'Bucket' }, { id: 'none', label: 'None' }], o.hat, id => set('hat', id));
-      choiceRow(box, 'Scarf', [{ id: 'red', label: 'Red' }, { id: 'green', label: 'Green' }, { id: 'blue', label: 'Blue' }, { id: 'striped', label: 'Striped' }, { id: 'none', label: 'None' }], o.scarf, id => set('scarf', id));
-      choiceRow(box, 'Nose', [{ id: 'carrot', label: 'Carrot' }, { id: 'pinecone', label: 'Pine cone' }, { id: 'button', label: 'Button' }], o.nose, id => set('nose', id));
-      choiceRow(box, 'Arms', [{ id: 'sticks', label: 'Sticks' }, { id: 'mittens', label: 'Mittens' }, { id: 'broom', label: 'Broom' }, { id: 'none', label: 'None' }], o.arms, id => set('arms', id));
-      choiceRow(box, 'Buttons', [{ id: 'coal', label: 'Coal' }, { id: 'buttons', label: 'Buttons' }, { id: 'none', label: 'None' }], o.buttons, id => set('buttons', id));
-      const extras = document.createElement('div');
-      extras.className = 'tools';
-      box.appendChild(extras);
-      for (const [id, label] of [['pipe', 'Pipe'], ['earmuffs', 'Earmuffs']]) {
-        const b = button(extras, label, () => {
-          const list = o.extras;
-          const i = list.indexOf(id);
-          if (i >= 0) list.splice(i, 1); else list.push(id);
-          b.setAttribute('aria-pressed', String(list.includes(id)));
-          save(); build(m); play('place', at());
-        });
-        b.setAttribute('aria-pressed', String(o.extras.includes(id)));
-      }
+      const row = (pane, key, title = '') => choiceRow(pane, title, OPTIONS[key].map(([id, label]) => ({ id, label, icon: look(VIEW_OF[key], { [key]: id }) })), o[key], id => set(key, id));
+      tabs(box, [
+        { id: 'hat', label: 'Hat', icon: look('hat', { hat: 'top' }), build: p => row(p, 'hat') },
+        { id: 'scarf', label: 'Scarf', icon: look('scarf', { scarf: 'striped' }), build: p => row(p, 'scarf') },
+        { id: 'face', label: 'Face', icon: look('face', {}), build: p => {
+          row(p, 'nose', 'Nose');
+          toggleRow(p, 'Extras', [['pipe', 'Pipe'], ['earmuffs', 'Earmuffs']].map(([id, label]) => ({ id, label, icon: look('face', { extras: [id] }), on: o.extras.includes(id) })), id => {
+            const list = o.extras, i = list.indexOf(id);
+            if (i >= 0) list.splice(i, 1); else list.push(id);
+            save(); build(m); play('place', at());
+            return list.includes(id);
+          });
+        } },
+        { id: 'arms', label: 'Arms', icon: look('arms', { arms: 'mittens' }), build: p => row(p, 'arms') },
+        { id: 'body', label: 'Body', icon: look('body', { buttons: 'coal' }), build: p => {
+          row(p, 'buttons', 'Buttons');
+          const tools = document.createElement('div');
+          tools.className = 'tools';
+          p.appendChild(tools);
+          button(tools, 'Smaller', () => { o.size = Math.max(0.7, Math.round((o.size - 0.1) * 100) / 100); save(); play('crunch', at()); }, '', ICON.smaller);
+          button(tools, 'Bigger', () => { o.size = Math.min(1.35, Math.round((o.size + 0.1) * 100) / 100); save(); play('crunch', at()); }, '', ICON.bigger);
+        } },
+      ]);
     },
   };
 }

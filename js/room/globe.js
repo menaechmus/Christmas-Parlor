@@ -14,6 +14,7 @@ import { roomCam } from '../core/camera.js';
 import { play } from '../core/sound.js';
 import { clockNow } from '../core/clock.js';
 import { openCloseup, button } from '../core/ui.js';
+import { ICON } from '../core/icons.js';
 import { part } from './room.js';
 import { LAND } from './land.js';
 
@@ -277,9 +278,9 @@ const closeup = {
       practice = { start: route(year)[0].t - 10 * 60e3, t0: time.t };
       trailPts = [];
       play('sleigh');
-    });
+    }, '', ICON.sleigh);
     return () => { statusEl = null; practice = null; };
   },
 };
 
-export const globeApi = { santaAt, route, view };
+export const globeApi = { santaAt, route, view, closeup };

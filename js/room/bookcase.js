@@ -11,6 +11,7 @@ import { hit } from '../core/input.js';
 import { play } from '../core/sound.js';
 import { emit } from '../core/fx.js';
 import { openCloseup, button } from '../core/ui.js';
+import { bookIcon } from '../core/icons.js';
 import { part } from './room.js';
 import { poinsettia, CONE, ball } from './decor.js';
 import { flame, TAPER } from './flame.js';
@@ -210,6 +211,8 @@ const closeup = {
     const tools = document.createElement('div');
     tools.className = 'tools';
     box.appendChild(tools);
-    for (const [id, b] of Object.entries(READABLE)) button(tools, `<i>${b.title}</i>`, () => openBook(id));
+    for (const [id, b] of Object.entries(READABLE)) button(tools, `<i>${b.title}</i>`, () => openBook(id), '', bookIcon(b.color));
   },
 };
+
+export const bookcaseApi = { closeup };

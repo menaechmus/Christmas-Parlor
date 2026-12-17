@@ -11,7 +11,8 @@ import { roomCam, nearView } from '../core/camera.js';
 import { store, save } from '../core/store.js';
 import { play } from '../core/sound.js';
 import { emit } from '../core/fx.js';
-import { openCloseup, button, toast } from '../core/ui.js';
+import { openCloseup, button, toast, choiceRow, relabel, tabs, fitPanel } from '../core/ui.js';
+import { ICON, icon } from '../core/icons.js';
 import { part } from './room.js';
 import { MANTEL } from './fireplace.js';
 
@@ -176,59 +177,70 @@ const closeup = {
   },
 };
 
+// A stocking's picture for the panel, in its own colours and pattern.
+const sockIcon = i => {
+  const style = STYLES[i];
+  return icon('-28 -1 42 50', `<path d="${SHAPE}" fill="${style.body}"/>
+    <g clip-path="url(#sock-clip)">${patternFor(style)}<path d="M2 36C3 41 6 44 8 46V30Z" fill="${style.heel}"/>
+      <path d="M-17 33C-22 34 -26 38 -25 47H-15C-17 43 -18 38 -17 33Z" fill="${style.heel}"/></g>
+    <path d="${SHAPE}" fill="none" stroke="#000" stroke-opacity=".3" stroke-width=".6"/>
+    <path d="M-9.5 3.5Q-9.5 1.5 -7 1.6H7Q9.5 1.5 9.5 3.5V10.5Q9.5 12.4 7 12.2H-7Q-9.5 12.4 -9.5 10.5Z" fill="#fbf8f0"/>`);
+};
+
+// Two tabs: which stocking (and whose name is on it), and the gifts to put in it.
 function buildPanel(box) {
-  box.querySelectorAll(':scope > :not(h2)').forEach(n => n.remove());
-  const pick = document.createElement('div');
-  pick.className = 'choices';
-  store.stockings.forEach((st, i) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'choice';
-    b.textContent = st.name || `Stocking ${i + 1}`;
-    b.setAttribute('aria-pressed', String(i === selected));
-    b.addEventListener('click', () => { selected = i; socks[i].kick = 0.6; buildPanel(box); });
-    pick.appendChild(b);
-  });
-  box.appendChild(pick);
-  const field = document.createElement('label');
-  field.className = 'field';
-  field.innerHTML = `<span>Name</span><input type="text" maxlength="10" autocomplete="off" spellcheck="false" placeholder="Who is it for?">`;
-  const input = field.querySelector('input');
-  input.value = store.stockings[selected].name;
-  input.addEventListener('input', () => {
-    store.stockings[selected].name = input.value.slice(0, 10);
-    save();
-    refresh(socks[selected]);
-    pick.children[selected].textContent = input.value || `Stocking ${selected + 1}`;
-  });
-  box.appendChild(field);
-  const h = document.createElement('h3');
-  h.textContent = 'Gifts — tap one, or drag it onto a stocking';
-  box.appendChild(h);
-  const pal = document.createElement('div');
-  pal.className = 'palette';
-  for (const [id, gift] of Object.entries(GIFTS)) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'item';
-    b.setAttribute('aria-label', `Put a ${gift.name.toLowerCase()} in the stocking`);
-    b.innerHTML = `<svg viewBox="-8 -13 16 18"><defs><linearGradient id="brass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbe39a"/><stop offset="1" stop-color="#9a6b1f"/></linearGradient></defs>${gift.art}</svg>`;
-    giftDrag(b, id);
-    pal.appendChild(b);
-  }
-  box.appendChild(pal);
-  const tools = document.createElement('div');
-  tools.className = 'tools';
-  box.appendChild(tools);
-  const n = store.stockings[selected].gifts.length;
-  button(tools, `Peek inside${n ? ` (${n})` : ''}`, () => peek(selected));
-  button(tools, 'Empty it', () => {
-    store.stockings[selected].gifts = [];
-    save();
-    refresh(socks[selected]);
-    play('pop');
-    buildPanel(box);
-  }, 'warn');
+  box.replaceChildren();
+  const label = i => store.stockings[i].name || `Stocking ${i + 1}`;
+  const brass = '<defs><linearGradient id="brass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbe39a"/><stop offset="1" stop-color="#9a6b1f"/></linearGradient></defs>';
+  tabs(box, [
+    { id: 'stockings', label: 'Stockings', icon: sockIcon(selected), build: pane => {
+      const pick = choiceRow(pane, '', store.stockings.map((st, i) => ({ id: i, label: label(i), icon: sockIcon(i) })), selected, id => {
+        selected = Number(id); socks[selected].kick = 0.6; buildPanel(box);
+      });
+      const field = document.createElement('label');
+      field.className = 'field';
+      field.innerHTML = `<span>Name</span><input type="text" maxlength="10" autocomplete="off" spellcheck="false" placeholder="Who is it for?">`;
+      const input = field.querySelector('input');
+      input.value = store.stockings[selected].name;
+      input.addEventListener('input', () => {
+        store.stockings[selected].name = input.value.slice(0, 10);
+        save();
+        refresh(socks[selected]);
+        relabel(pick.children[selected], label(selected));
+      });
+      pane.appendChild(field);
+    } },
+    { id: 'gifts', label: 'Gifts', icon: icon('-8 -13 16 18', brass + GIFTS.cane.art), build: pane => {
+      const h = document.createElement('h3');
+      h.textContent = `For ${label(selected)}: tap a gift, or drag it onto a stocking`;
+      pane.appendChild(h);
+      const pal = document.createElement('div');
+      pal.className = 'palette';
+      for (const [id, gift] of Object.entries(GIFTS)) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'item';
+        b.setAttribute('aria-label', `Put a ${gift.name.toLowerCase()} in the stocking`);
+        b.innerHTML = `<svg viewBox="-8 -13 16 18">${brass}${gift.art}</svg>`;
+        giftDrag(b, id);
+        pal.appendChild(b);
+      }
+      pane.appendChild(pal);
+      const tools = document.createElement('div');
+      tools.className = 'tools';
+      pane.appendChild(tools);
+      const n = store.stockings[selected].gifts.length;
+      button(tools, `Peek inside${n ? ` (${n})` : ''}`, () => peek(selected), '', ICON.peek);
+      button(tools, 'Empty it', () => {
+        store.stockings[selected].gifts = [];
+        save();
+        refresh(socks[selected]);
+        play('pop');
+        buildPanel(box);
+      }, 'warn', ICON.empty);
+    } },
+  ]);
+  fitPanel();
 }
 
 function refreshPanel() { if (panelBox) buildPanel(panelBox); }
