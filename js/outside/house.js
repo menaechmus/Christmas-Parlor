@@ -362,10 +362,26 @@ function mainRoof() {
     if (i % 3 === 1) { const [x, y] = at(u, t); drips.push(`M${f1(x - 2)} ${f1(y - 1)}q2 ${f1(ar(3, 6))} 4 0z`); }
   }
   const snow = smoothPath(edge) + `L${xy([rR[0], rR[1] - 2])}L${xy([rL[0], rL[1] - 2])}Z`;
+  // Soft drifts across the snow, and a few glints, so it has some shape close up.
+  let drifts = '', glints = '';
+  for (const t0 of [0.3, 0.46, 0.62, 0.78, 0.9]) {
+    const pts = [];
+    for (let i = 0; i <= 24; i++) {
+      const u = 0.03 + i / 24 * 0.94;
+      pts.push(at(u, t0 + Math.sin(u * 17 + t0 * 9) * 0.02 + Math.sin(u * 41) * 0.008));
+    }
+    drifts += smoothPath(pts);
+  }
+  for (let i = 0; i < 40; i++) {
+    const [x, y] = at(ar(0.04, 0.96), ar(0.2, 0.95));
+    glints += `M${f1(x)} ${f1(y)}h.01`;
+  }
   lights([[eL[0] + 4, eL[1] + 8], [eR[0] - 2, eR[1] + 8]], 16, 0);
   add(`<path d="${poly([eL, eR, rR, rL])}" fill="#4a3428"/>
     <path d="${rows}" stroke="#2e2019" stroke-width="1.4"/><path d="${joints}" stroke="#2e2019" stroke-width=".8" opacity=".8"/>
     <path d="${snow}" fill="url(#cabin-roofsnow)"/><path d="${drips.join('')}" fill="#dfe6f6"/>
+    <path d="${drifts}" fill="none" stroke="#c3cde9" stroke-width="2.4" stroke-dasharray="60 26 18 30" opacity=".7"/>
+    <path d="${glints}" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" opacity=".9"/>
     <path d="${smoothPath(edge)}" fill="none" stroke="#f6f8fe" stroke-width="2.2" opacity=".9"/>
     <path d="M${xy([rL[0], rL[1] - 1])}L${xy([rR[0], rR[1] - 1])}" stroke="${SNOW}" stroke-width="6" stroke-linecap="round"/>
     <path d="M${xy(eL)}L${xy(rL)}" stroke="#3a281d" stroke-width="5"/><path d="M${xy([eL[0] + 1.5, eL[1] - 1])}L${xy([rL[0] + 1.5, rL[1] - 1])}" stroke="${SNOW}" stroke-width="3"/>
