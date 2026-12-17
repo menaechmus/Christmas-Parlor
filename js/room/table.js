@@ -2,7 +2,7 @@
 // nibble), a roast goose (tap to carve), cranberry sauce (it wobbles), a plum
 // pudding (tap to set it alight), a layer cake (tap to cut a slice), candles,
 // and tea: the kettle on its warmer whistles when it's hot; drag it over a
-// cup to pour, and tap a full cup to sip.
+// cup to pour, and tap a full cup to sip (a slurp; the last sip, a long one).
 
 import { el, g, f1, noise1 } from '../core/util.js';
 import { S } from '../core/scene.js';
@@ -320,7 +320,8 @@ function teacup(u) {
     tap: () => {
       if (cup.level <= 0.05) { toast('This cup is empty. Pour some tea from the kettle!', 2.2); return; }
       cup.level = Math.max(0, cup.level - 0.34);
-      play('sip', p);
+      // A slurp; a long one, rattling at the bottom, when that empties it.
+      play(cup.level <= 0.05 ? 'slurp' : 'sip', p);
       drawCup(cup);
     },
   });

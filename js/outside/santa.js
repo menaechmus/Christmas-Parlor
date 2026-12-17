@@ -130,7 +130,7 @@ export function fly(dir = Math.random() < 0.5 ? -1 : 1) {
   flight.to = dir < 0 ? a : b;
   flight.x = flight.from;
   flight.on = true;
-  flight.nextBell = 1.2;
+  flight.nextBell = 3.2;   // the sleigh bells take over as the fly-by swell fades
   flight.waveT = -99;
   trail.length = 0;
   root.setAttribute('display', 'inline');
@@ -149,8 +149,7 @@ function greet() {
   greets++;
   flight.waveT = time.t;
   const x = flight.x, y = pathY(x) - 12;
-  play('jingle', { x, y, gain: 0.8 });
-  play('sleigh', { x, y, delay: 0.3 });
+  play('sleigh', { x, y, gain: 1 });
   toast('Ho ho ho! Merry Christmas!', 2.6);
   if (S.mode === 'outside') emit('sparkle', x, y, 16, { space: 'world', spread: 70 });
 }
@@ -170,7 +169,8 @@ function update(t, dt) {
   flight.nextBell -= dt;
   const y0 = pathY(flight.x);
   if (flight.nextBell <= 0) {
-    flight.nextBell = 1.4;
+    // Windows of bells, each overlapping the last, so the jingle never stops.
+    flight.nextBell = 2;
     play('sleigh', { x: flight.x, y: y0, gain: flight.outside ? 0.8 : 0.5 });
   }
   flight.trailT -= dt;

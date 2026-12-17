@@ -165,6 +165,8 @@ function updateGrandfather(t, dt, now) {
 
 // --- cuckoo clock ---------------------------------------------------------------------------
 const CK = { w: 'B', u: 180, h: 190 };
+// The pinecone weights' chains, short enough to hang clear of the piano below.
+const WMAX = 36;
 function drawCuckoo() {
   const pt = wallPoint(CK.w, CK.u, CK.h, 6);
   const root = part('back', pt.x);
@@ -199,7 +201,7 @@ function drawCuckoo() {
   ck = {
     node, pt, pend: q('.pend'), hour: q('.hour'), min: q('.min'), bird: q('.bird'), beak: q('.beak'), wing: q('.wing'),
     doorL: q('.doorL'), doorR: q('.doorR'), chains: q('.chains'), wL: q('.weightL'), wR: q('.weightR'),
-    weights: [62, 56], open: 0, calls: 0, busy: false,
+    weights: [32, 28], open: 0, calls: 0, busy: false,
   };
   const cone = '<path d="M0 0c3 1 3.6 5 3.2 8c-.3 3 -1.6 5 -3.2 6c-1.6 -1 -2.9 -3 -3.2 -6c-.4 -3 .2 -7 3.2 -8z" fill="#7a5230"/><path d="M-2.6 3h5.2M-3 6h6M-2.8 9h5.6M-2 12h4" stroke="#3a2212" stroke-width=".6"/>';
   ck.wL.innerHTML = cone; ck.wR.innerHTML = cone;
@@ -215,7 +217,7 @@ function drawCuckoo() {
       tap: () => wind(side, 10),
       drag: {
         start: pt => { y0 = pt.y; w0 = ck.weights[side]; return true; },
-        move: pt => { ck.weights[side] = Math.max(28, Math.min(70, w0 + (pt.y - y0) / ck.pt.k * 1.2)); drawWeights(); if (Math.random() < 0.2) play('wind', { ...ck.pt, gain: 0.5 }); },
+        move: pt => { ck.weights[side] = Math.max(16, Math.min(WMAX, w0 + (pt.y - y0) / ck.pt.k * 1.2)); drawWeights(); if (Math.random() < 0.2) play('wind', { ...ck.pt, gain: 0.5 }); },
         end: () => {},
       },
     });
@@ -225,13 +227,13 @@ function drawCuckoo() {
 
 function drawWeights() {
   const [l, r] = ck.weights;
-  ck.chains.innerHTML = `<path d="M-6 14V${f1(l)}M6 14V${f1(r)}M-3 14V${f1(96 - l)}M3 14V${f1(96 - r)}"/>`;
+  ck.chains.innerHTML = `<path d="M-6 14V${f1(l)}M6 14V${f1(r)}M-3 14V${f1(66 - l)}M3 14V${f1(66 - r)}"/>`;
   ck.wL.setAttribute('transform', `translate(-6 ${f1(l)})`);
   ck.wR.setAttribute('transform', `translate(6 ${f1(r)})`);
 }
 
 function wind(side, by) {
-  ck.weights[side] = Math.max(28, ck.weights[side] - by);
+  ck.weights[side] = Math.max(16, ck.weights[side] - by);
   drawWeights();
   play('wind', ck.pt);
 }
@@ -272,8 +274,8 @@ function updateCuckoo(t, dt, now) {
   ck.min.setAttribute('transform', `rotate(${(m * 6 + now.getSeconds() / 10).toFixed(2)} 0 3)`);
   // The weights creep down as the clock runs.
   if (!still) {
-    ck.weights[0] = Math.min(70, ck.weights[0] + dt * 0.02);
-    ck.weights[1] = Math.min(70, ck.weights[1] + dt * 0.015);
+    ck.weights[0] = Math.min(WMAX, ck.weights[0] + dt * 0.02);
+    ck.weights[1] = Math.min(WMAX, ck.weights[1] + dt * 0.015);
     if (Math.floor(t) !== Math.floor(t - dt)) drawWeights();
   }
 }

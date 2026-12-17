@@ -116,7 +116,7 @@ function cattails(x, y, n, s = 1) {
 // The near shore, in front of the skaters: a bench with a lantern, and more cattails.
 function drawShore(layer) {
   const bx = 2398, by = 632;
-  const front = g(layer);
+  const front = g(layer, { class: 'pond-shore' });
   front.innerHTML = `
     <ellipse cx="${bx + 4}" cy="${by + 1}" rx="26" ry="4" fill="#8e9ac0" opacity=".45"/>
     <path d="M${bx - 18} ${by}v-11M${bx + 18} ${by}v-11M${bx - 15} ${by - 4}v-4M${bx + 15} ${by - 4}v-4" stroke="#3a2a22" stroke-width="2.2"/>

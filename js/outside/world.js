@@ -21,10 +21,10 @@ const ar = (a, b) => a + art() * (b - a);
 export const PERIOD = 6000;
 const X0 = -3400, X1 = 5400;          // drawn range: a period with a margin each side
 // The places a detail at x is drawn: x and its copies a period either side.
-const copies = (x, pad = 300) => [x - PERIOD, x, x + PERIOD].filter(c => c > X0 - pad && c < X1 + pad);
+export const copies = (x, pad = 300) => [x - PERIOD, x, x + PERIOD].filter(c => c > X0 - pad && c < X1 + pad);
 // Smooth noise in [-1, 1] repeating exactly every PERIOD: `cells` random
 // values round the period, eased between.
-function pnoise(seed, cells) {
+export function pnoise(seed, cells) {
   const r = makeRng(seed);
   const table = Array.from({ length: cells }, () => r() * 2 - 1);
   const step = PERIOD / cells;
@@ -35,7 +35,7 @@ function pnoise(seed, cells) {
   };
 }
 // A sine that fits `cycles` times into a period.
-const wave = (x, cycles) => Math.sin((x / PERIOD) * cycles * 2 * Math.PI);
+export const wave = (x, cycles) => Math.sin((x / PERIOD) * cycles * 2 * Math.PI);
 
 export const MOON = { x: 514, y: 312, r: 24 };   // clear of the window's wreath
 export const GROUND_Y = 540;          // where the yard's snow meets the creek bank
@@ -87,11 +87,6 @@ export function buildWorld(svg) {
     <linearGradient id="w-water" x1="0" y1="470" x2="0" y2="510" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#2b3b6a"/><stop offset="1" stop-color="#121b38"/>
     </linearGradient>
-    <linearGradient id="w-siding" x1="0" y1="0" x2="0" y2="12" gradientUnits="userSpaceOnUse" spreadMethod="repeat">
-      <stop offset="0" stop-color="#7a3a32"/><stop offset=".85" stop-color="#6a2f29"/><stop offset="1" stop-color="#4a1f1b"/>
-    </linearGradient>
-    <radialGradient id="w-window"><stop offset="0" stop-color="#ffe7a8"/><stop offset="1" stop-color="#e89a3c"/></radialGradient>
-    <radialGradient id="w-spill"><stop offset="0" stop-color="#ffcf7a" stop-opacity=".45"/><stop offset="1" stop-color="#ffb050" stop-opacity="0"/></radialGradient>
     <linearGradient id="w-mhaze" x1="0" y1="250" x2="0" y2="402" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#3a4776" stop-opacity="0"/><stop offset=".55" stop-color="#3a4776" stop-opacity=".25"/><stop offset="1" stop-color="#3b4878" stop-opacity=".9"/>
     </linearGradient>
@@ -113,12 +108,17 @@ export function buildWorld(svg) {
   drawBridge(W.bridge);
   drawYard(W.yard);
   drawBackfields(W.yard);
-  drawHouse(W.house);
   // The yard's pines stand nearer than the sledding lane, so the sledders
   // pass behind them (the sled layer lies between the yard and the house).
+  // They are kept in order of where they stand (data-base, the y of their
+  // feet), so scenery.js can slot bushes and bare trees in among them.
   const pinesFront = g(W.house, { id: 'W-pines' });
   W.house.prepend(pinesFront);
-  for (const p of S.pines) pinesFront.appendChild(p.node);
+  W.pinesFront = pinesFront;
+  for (const p of S.pines.slice().sort((a, b) => a.y - b.y)) {
+    p.node.dataset.base = p.y;
+    pinesFront.appendChild(p.node);
+  }
 
   onFrame(update, 20);
   return W;
@@ -553,6 +553,8 @@ function drawYard(layer) {
     drifts += `M${f1(x - w)} ${f1(y)}q${f1(w)} ${f1(-ar(8, 18))} ${f1(2 * w)} 0z`;
   }
   el('path', { d: drifts, fill: '#c6d0ea', opacity: 0.8 }, layer);
+  // Bushes along the back of the yard stand behind the fence (scenery.js).
+  S.world.yardBack = g(layer, { id: 'W-yard-back' });
   // A split-rail fence along the creek side of the yard, in two runs with a
   // gate gap where the path goes up to the bridge.
   let rails = '', posts = '';
@@ -576,7 +578,7 @@ function drawYard(layer) {
   el('path', { d: smoothPath(track.map(([x, y]) => [x + 6, y + 4])), fill: 'none', stroke: '#b4bfdc', 'stroke-width': 3 }, layer);
   // Pines in the yard, the big ones near the house and by the hill.
   S.pines = [];
-  for (const [x, y, h] of [[-40, 660, 300], [800, 650, 250], [2060, 700, 330], [2300, 600, 240], [2790, 655, 220], [160, 700, 200]]) {
+  for (const [x, y, h] of [[78, 652, 300], [800, 650, 250], [2060, 700, 330], [2300, 600, 240], [2790, 655, 220], [230, 706, 200]]) {
     const tree = g(layer, { class: 'pine' }, pine(x, y, h, { body: '#1f3a3c', shade: '#162a2c', snow: '#eef3fd', tiers: 5 }));
     S.pines.push({ x, y, h, node: tree });
   }
@@ -588,6 +590,8 @@ function drawYard(layer) {
 // split-rail fence. Each is drawn at its copies, so it is the same whichever
 // way round the wrapped world sits.
 function drawBackfields(layer) {
+  // Bare trees behind the barn and the woodshed (scenery.js).
+  S.world.fieldsBack = g(layer, { id: 'W-fields-back' });
   for (const x of copies(-1960)) barn(layer, x, 600);
   for (const x of copies(-1040)) woodshed(layer, x, 605);
   let rails = '', posts = '';
@@ -665,48 +669,7 @@ function woodshed(layer, x, y) {
     </g>`);
 }
 
-// --- the front of the house (seen from the yard) -----------------------------------------------
-function drawHouse(layer) {
-  layer.innerHTML = `
-    <ellipse cx="-330" cy="736" rx="360" ry="40" fill="#8e9ac0" opacity=".5"/>
-    <rect x="-760" y="230" width="640" height="500" fill="url(#w-siding)"/>
-    <rect x="-130" y="230" width="18" height="500" fill="#e8dcc4"/>
-    <path d="M-790 236 L-440 70 L-90 236 Z" fill="#3a2422"/>
-    <path d="M-800 240 L-440 64 L-80 240 L-92 246 L-440 80 L-788 246Z" fill="#eef3fd"/>
-    <path d="M-700 246 h560" stroke="#000" stroke-opacity=".3" stroke-width="10"/>
-    <g id="house-windows"></g>
-    <g>
-      <rect x="-338" y="420" width="120" height="250" fill="#2a1a12"/>
-      <rect x="-330" y="428" width="104" height="242" fill="#7a4c2c"/>
-      <rect x="-316" y="442" width="76" height="80" fill="url(#w-window)"/>
-      <path d="M-278 442 v80 M-316 482 h76" stroke="#5a3820" stroke-width="5"/>
-      <circle cx="-278" cy="580" r="26" fill="none" stroke="#1f5a2e" stroke-width="12"/>
-      <circle cx="-278" cy="580" r="26" fill="none" stroke="#2f7a3e" stroke-width="5" stroke-dasharray="4 5"/>
-      <path d="M-290 600 l12 -6 l12 6 l-4 14 l-8 -8 l-8 8z" fill="#b3202a"/>
-      <circle cx="-322" cy="560" r="5" fill="#e0b050"/>
-      <rect x="-360" y="664" width="164" height="14" fill="#a6b2d4"/>
-    </g>
-    <rect x="-374" y="396" width="192" height="12" fill="#3a2422"/>
-    <path d="M-382 396 h208 v-6 h-208z" fill="#eef3fd"/>
-    <circle cx="-196" cy="430" r="7" fill="#fff0c0"/>
-    <circle cx="-196" cy="430" r="44" fill="url(#w-lamp)" opacity=".8"/>
-    <path d="M-370 408 l4 14 l4 -14 m20 0 l3 10 l3 -10 m30 0 l4 16 l4 -16 m40 0 l3 9 l3 -9 m30 0 l4 13 l4 -13" fill="#e6eefc"/>`;
-  const wins = layer.querySelector('#house-windows');
-  for (const x of [-680, -520]) {
-    wins.insertAdjacentHTML('beforeend', `
-      <ellipse cx="${x + 50}" cy="700" rx="90" ry="24" fill="url(#w-spill)"/>
-      <rect x="${x - 8}" y="402" width="116" height="176" fill="#e8dcc4"/>
-      <rect x="${x}" y="410" width="100" height="160" fill="url(#w-window)"/>
-      <path d="M${x + 50} 410 v160 M${x} 490 h100" stroke="#e8dcc4" stroke-width="6"/>
-      <rect x="${x - 14}" y="576" width="128" height="10" fill="#e8dcc4"/>
-      <path d="M${x - 16} 576 q30 -8 64 -2 t66 -1 v6 h-130z" fill="#eef3fd"/>`);
-  }
-  // A glimpse of the Christmas tree through the right window.
-  wins.insertAdjacentHTML('beforeend', `
-    <path d="M-470 420 l26 50 h-12 l22 40 h-14 l24 50 h-92 l24 -50 h-14 l22 -40 h-12z" fill="#2f5a34" opacity=".85"/>
-    <g fill="#ff6a5a"><circle cx="-480" cy="470" r="3"/><circle cx="-455" cy="510" r="3" fill="#7ad0ff"/><circle cx="-490" cy="540" r="3" fill="#ffe27a"/><circle cx="-462" cy="552" r="3"/></g>`);
-  S.houseDoor = { x: -330, y: 428, w: 104, h: 242 };
-}
+// The front of the house, seen from the yard, is drawn by house.js.
 
 // --- life: flicker, drifting clouds, the moon's shimmer ------------------------------------------------
 const flick = noise1(42);

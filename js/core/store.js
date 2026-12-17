@@ -17,6 +17,7 @@ const DEFAULTS = {
   snowman: { size: 1, hat: 'top', scarf: 'red', nose: 'carrot', arms: 'sticks', buttons: 'coal', extras: [] },
   snowman2: { size: 0.85, hat: 'beanie', scarf: 'striped', nose: 'button', arms: 'mittens', buttons: 'buttons', extras: [] },
   carol: 0,
+  piano: 0,                    // the carol last chosen at the piano
   presentRound: 0,
   books: {},                   // the page reached in each book
 };
@@ -66,6 +67,7 @@ function clean(raw) {
     };
   }
   out.carol = Number.isInteger(raw.carol) && raw.carol >= 0 && raw.carol < 20 ? raw.carol : 0;
+  out.piano = Number.isInteger(raw.piano) && raw.piano >= 0 && raw.piano < 20 ? raw.piano : 0;
   out.presentRound = Number.isInteger(raw.presentRound) && raw.presentRound >= 0 ? raw.presentRound % 60 : 0;
   if (isObj(raw.books)) {
     for (const [id, page] of Object.entries(raw.books).slice(0, 20)) {

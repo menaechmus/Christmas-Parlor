@@ -79,6 +79,90 @@ export function bell(c, out, at, pitch, { length = 2.5, gain = 0.12, bright = 1 
   }
 }
 
+// A piano string struck by a felt hammer: a warm fundamental with harmonics
+// that die away, the high ones first, and a soft knock as the hammer lands.
+export function piano(c, out, at, pitch, { length = 1.6, gain = 0.1 } = {}) {
+  const partials = [[1, 1, 1, 'triangle'], [2, 0.36, 0.62, 'sine'], [3, 0.16, 0.42, 'sine'], [4, 0.08, 0.3, 'sine'], [5, 0.035, 0.22, 'sine']];
+  for (const [r, amp, decay, wave] of partials) {
+    tone(c, out, at, { length: length * decay, pitch: pitch * r * (1 + (r - 1) * 0.0007), gain: gain * amp, attack: 0.003, wave });
+  }
+  burst(c, out, at, { length: 0.05, pitch: Math.min(2400, pitch * 3), gain: gain * 0.18, q: 0.8, type: 'lowpass' });
+}
+
+// A slurp: air drawn through tea at the lips. Noise through a narrow band
+// that climbs and wobbles, chopped into wet bubbles, with little bubbles
+// popping as it goes; `dregs` ends it rattling at the bottom of the cup.
+function slurp(c, out, at, { length = 0.6, f0 = 480, f1 = 1700, gain = 0.1, blips = 3, dregs = false } = {}) {
+  const N = 72;
+  const freqs = new Float32Array(N), amps = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    const t = i / (N - 1);
+    freqs[i] = f0 * (f1 / f0) ** t * (1 + 0.2 * Math.sin(i * 1.9) + 0.12 * (Math.random() - 0.5));
+    const swell = Math.min(1, t / 0.1) * Math.min(1, (1 - t) / 0.18);
+    const bubbling = 0.35 + 0.65 * Math.abs(Math.sin(i * 2.6 + Math.random() * 0.8));
+    amps[i] = Math.max(0.0001, gain * swell * bubbling);
+  }
+  const src = c.createBufferSource();
+  src.buffer = noiseFor(c);
+  const band = c.createBiquadFilter();
+  band.type = 'bandpass';
+  band.Q.value = 7;
+  band.frequency.setValueCurveAtTime(freqs, at, length);
+  const level = c.createGain();
+  level.gain.value = 0;
+  level.gain.setValueCurveAtTime(amps, at, length);
+  src.connect(band).connect(level).connect(out);
+  src.start(at, Math.random() * 1.5, length + 0.05);
+  for (let i = 0; i < blips; i++) {
+    const bt = at + length * (0.12 + 0.78 * Math.random());
+    tone(c, out, bt, { length: 0.045, pitch: 260 + Math.random() * 300, glide: 2.4, gain: gain * 0.3, attack: 0.003 });
+  }
+  if (dregs) {
+    for (let k = 0; k < 5; k++) {
+      burst(c, out, at + length - 0.3 + k * 0.055, { length: 0.05, pitch: 1150 + k * 110 + Math.random() * 80, gain: gain * (0.7 - k * 0.1), q: 9, attack: 0.002 });
+    }
+  }
+}
+
+// --- the one recorded sound: sleigh bells ----------------------------------------
+// "Bells of Santa Claus #2" by Joseph Sardin (BigSoundBank.com, CC0), six
+// seconds cut from its steady trot (dev/mp3cut.py). It plays a little slower
+// than it was recorded, which lowers the pitch and eases the ring; each use
+// takes a window from a different place, faded in and out.
+export const BELLS = { url: 'audio/sleighbells.mp3', rate: 0.86, window: 2.4, long: 3.8, gain: 0.8, buffer: null, loading: null, failed: false, plays: 0 };
+
+function loadBells() {
+  if (BELLS.buffer || BELLS.loading || !ctx) return;
+  BELLS.loading = fetch(BELLS.url)
+    .then(r => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+    .then(ab => new Promise((resolve, reject) => ctx.decodeAudioData(ab, resolve, reject)))
+    .then(buffer => { BELLS.buffer = buffer; })
+    .catch(() => { BELLS.failed = true; });   // the synthesized bells stand in
+}
+
+function bellsFrom(c, out, at, { length, gain = BELLS.gain, swell = false }) {
+  const buf = BELLS.buffer;
+  const used = length * BELLS.rate;                     // seconds of the recording heard
+  const offset = 0.12 + Math.random() * Math.max(0, buf.duration - used - 0.2);
+  const src = c.createBufferSource();
+  src.buffer = buf;
+  src.playbackRate.value = BELLS.rate;
+  const level = c.createGain();
+  level.gain.setValueAtTime(0.0001, at);
+  if (swell) {
+    level.gain.linearRampToValueAtTime(gain, at + length * 0.4);
+    level.gain.setValueAtTime(gain, at + length * 0.6);
+  } else {
+    const fade = Math.min(0.35, length / 4);
+    level.gain.linearRampToValueAtTime(gain, at + fade);
+    level.gain.setValueAtTime(gain, at + length - fade);
+  }
+  level.gain.linearRampToValueAtTime(0.0001, at + length);
+  src.connect(level).connect(out);
+  src.start(at, offset, used + 0.05);
+  BELLS.plays++;
+}
+
 const EFFECTS = {
   // The fire: one crackle, a log settling, a flare when wood goes on.
   crackle(c, o, at) {
@@ -138,8 +222,13 @@ const EFFECTS = {
     burst(c, o, at, { length: 1.4, pitch: 900, sweep: 1.8, gain: 0.12, q: 1.5, attack: 0.1 });
     burst(c, o, at, { length: 1.4, pitch: 2500, sweep: 1.3, gain: 0.04, q: 4, attack: 0.1 });
   },
+  // A sip from a teacup is a little slurp; the last one, emptying it, a long
+  // slurp that rattles at the bottom.
   sip(c, o, at) {
-    burst(c, o, at, { length: 0.35, pitch: 700, sweep: 2.5, gain: 0.08, q: 3 });
+    slurp(c, o, at, { length: 0.55, f0: 500, f1: 1600, gain: 0.22, blips: 3 });
+  },
+  slurp(c, o, at) {
+    slurp(c, o, at, { length: 0.95, f0: 420, f1: 2300, gain: 0.26, blips: 6, dregs: true });
   },
   clink(c, o, at) {
     bell(c, o, at, 2400, { length: 0.5, gain: 0.04 });
@@ -283,6 +372,7 @@ const EFFECTS = {
     tone(c, o, at + 0.17, { length: 0.2, pitch: 1300, glide: 0.6, gain: 0.06, wave: 'triangle' });
   },
   sleigh(c, o, at) {
+    if (BELLS.buffer) return bellsFrom(c, o, at, { length: BELLS.window });
     for (let i = 0; i < 14; i++) {
       const t = at + i * 0.11 + (i % 2) * 0.03;
       bell(c, o, t, 2600 + (i % 3) * 300, { length: 0.3, gain: 0.025 });
@@ -296,6 +386,7 @@ const EFFECTS = {
   // Santa's team going by in the distance: harness bells shaken in a
   // galloping rhythm, swelling and fading.
   flyby(c, o, at) {
+    if (BELLS.buffer) return bellsFrom(c, o, at, { length: BELLS.long, gain: BELLS.gain * 1.1, swell: true });
     for (let i = 0; i < 24; i++) {
       const t = at + i * 0.125 + (i % 2 ? 0.045 : 0);
       const swell = Math.sin((i / 23) * Math.PI);
@@ -337,6 +428,7 @@ export function unlockSound() {
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -12;
     master.connect(comp).connect(ctx.destination);
+    loadBells();
   }
   if (ctx.state === 'running' || waking) return;
   waking = true;
@@ -395,5 +487,21 @@ export function playBell(pitch, { x, y, gain = 1, delay = 0, length = 2.6, brigh
   } catch {}
 }
 
+// A note on the piano, at pitch (Hz), from the piano at x, y.
+export function playNote(pitch, { x, y, gain = 1, length = 1.6 } = {}) {
+  if (muted || !ctx || ctx.state !== 'running') return;
+  played.piano = (played.piano || 0) + 1;
+  try {
+    const { pan, level } = placeOf(x, y);
+    const out = ctx.createGain();
+    out.gain.value = level * gain;
+    let node = out;
+    if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; out.connect(p); node = p; }
+    node.connect(master);
+    piano(ctx, out, ctx.currentTime + 0.005, pitch, { length, gain: 0.1 });
+    setTimeout(() => { try { node.disconnect(); out.disconnect(); } catch {} }, (length + 1) * 1000);
+  } catch {}
+}
+
 // For music.js and the clocks: the raw ingredients.
-export const synth = { tone, burst, bell, placeOf };
+export const synth = { tone, burst, bell, piano, slurp, placeOf };

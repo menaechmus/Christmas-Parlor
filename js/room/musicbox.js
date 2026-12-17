@@ -72,12 +72,12 @@ function draw() {
 
 function update(t, dt) {
   const beat = songBeat();
-  if (music.from === 'box' && beat < 0 && open > 0 && !closing) {
-    // The song is over: close the lid after a moment.
+  if ((music.from !== 'box' || beat < 0) && open > 0 && !closing) {
+    // The song is over (or the piano has taken over): close the lid after a moment.
     closing = after(1.5, () => tween(0.6, p => { open = 1 - p; draw(); }, { done: () => { closing = null; setLabel(node, 'Music box: play a carol'); } }));
   }
   if (open > 0 && !still) {
-    const spin = beat >= 0 ? beat * Math.PI * 0.5 : 0;
+    const spin = beat >= 0 && music.from === 'box' ? beat * Math.PI * 0.5 : 0;
     figure.setAttribute('transform', `scale(${Math.cos(spin).toFixed(3)} 1)`);
   }
   if (beat >= 0 && music.from === 'box') {
@@ -90,4 +90,4 @@ function update(t, dt) {
   }
 }
 
-export const musicBoxApi = { start, stop: () => { stopSong(); } };
+export const musicBoxApi = { start, stop: () => { stopSong(); }, get open() { return open; } };

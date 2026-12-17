@@ -19,11 +19,12 @@ import { hillY, HILL } from './world.js';
 import { yardAction } from './outside.js';
 import { hitSnowman, snowmanAt } from './snowman.js';
 
-let layer, splats;
+let layer, splats, sledLayer;
 
 export function init() {
-  layer = g(S.world.play);
+  layer = g(S.world.play);         // snowballs fly in front of everything
   splats = g(S.world.play);
+  sledLayer = g(S.world.sled);     // the sledders pass behind the pines, snowmen and clock
   yardAction('throw', toggleThrow);
   yardAction('sled', () => {
     // Whoever is waiting at the top, the child first.
@@ -76,6 +77,17 @@ function land(pt) {
       play('swoosh', pt, { gain: 0.4 });
       return;
     }
+  }
+  // Bare trees and bushes (scenery.js), nearest first: they shake and shed snow.
+  const near = (S.scenery || []).filter(p => Math.abs(pt.x - p.x) < p.w / 2 && pt.y < p.y + 4 && pt.y > p.y - p.h);
+  const p = near.sort((a, b) => b.y - a.y)[0];
+  if (p) {
+    p.hits = (p.hits || 0) + 1;
+    emit('puff', pt.x, Math.min(pt.y, p.y - p.h * 0.4), p.shake ? 22 : 10, { space: 'world', spread: Math.min(p.w, 160) * 0.5, vy: 40, jitter: p.h * 0.2 });
+    if (p.shake) tween(0.7, q => p.node.setAttribute('transform', `translate(0 ${f1(p.y)}) rotate(${f1(Math.sin(q * 25) * 2.4 * (1 - q))} ${p.x} 0)`));
+    play('swoosh', pt, { gain: 0.35 });
+    splat(pt, 0.5);
+    return;
   }
   splat(pt, 1);
 }
@@ -144,10 +156,10 @@ function makeSledder(def) {
   const r = {
     ...def, x: def.topX, state: 'top', v: 0, air: null, trail: [], next: rr(...def.every) * (def === CHILD ? 1.4 : 0.8), standT: 0, phase: 0, runs: 0, climbs: 0, last: {},
   };
-  r.trailPath = el('path', { fill: 'none', stroke: '#c3cde6', 'stroke-width': def.name === 'teen' ? 4 : 3, opacity: 0.8 }, layer);
-  r.rope = el('path', { fill: 'none', stroke: '#6a4a2a', 'stroke-width': 0.9, display: 'none' }, layer);
-  r.sledNode = g(layer, {}, def.sled);
-  r.riderNode = g(layer);
+  r.trailPath = el('path', { fill: 'none', stroke: '#c3cde6', 'stroke-width': def.name === 'teen' ? 4 : 3, opacity: 0.8 }, sledLayer);
+  r.rope = el('path', { fill: 'none', stroke: '#6a4a2a', 'stroke-width': 0.9, display: 'none' }, sledLayer);
+  r.sledNode = g(sledLayer, {}, def.sled);
+  r.riderNode = g(sledLayer);
   r.riderNode.innerHTML = `<g class="sit">${def.sit}</g><g class="stand" display="none">${def.stand}</g>`;
   r.sit = r.riderNode.querySelector('.sit');
   r.standG = r.riderNode.querySelector('.stand');

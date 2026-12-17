@@ -21,6 +21,7 @@ export const ICONS = {
   muted: '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path d="M16.5 9.5l5 5M21.5 9.5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   left: '<svg viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   right: '<svg viewBox="0 0 24 24"><path d="M9.5 5.5L16 12l-6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  close: '<svg viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>',
   help: '<svg viewBox="0 0 24 24"><path d="M9.2 9a3 3 0 1 1 4.3 2.7c-.9.5-1.5 1.2-1.5 2.3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="18" r="1.4" fill="currentColor"/></svg>',
 };
 
@@ -68,6 +69,7 @@ export function initUI() {
     return tiny;
   });
   onResize(() => {
+    placePanel(null);   // back to its usual place, then frame round it
     if (!S.focus) return;
     const cam = activeCam();
     Object.assign(cam, cam.framing(rectOf(S.focus), freeArea(), S.focus.pad ?? 0.06));
@@ -111,14 +113,69 @@ export function openCloseup(def) {
   panel.innerHTML = '';
   panel.hidden = !def.panel;
   panel.className = def.panelClass || '';
+  placePanel(null);
   if (def.panel) {
-    if (def.title) panel.insertAdjacentHTML('afterbegin', `<h2>${def.title}</h2>`);
+    // A title bar to drag it by, with its own close button.
+    const head = document.createElement('div');
+    head.className = 'panel-head';
+    head.tabIndex = 0;
+    head.title = 'Drag to move';
+    head.setAttribute('aria-label', 'Move this panel: drag it, or use the arrow keys');
+    head.innerHTML = `<span class="grip" aria-hidden="true"></span><h2>${def.title || ''}</h2>` +
+      `<button type="button" class="panel-close" aria-label="Close" title="Close">${ICONS.close}</button>`;
+    panel.appendChild(head);
+    head.querySelector('.panel-close').addEventListener('click', () => { play('click'); closeCloseup(); });
+    movable(panel, head);
     def.cleanup = def.panel(panel) || null;
   }
   document.body.classList.add('closeup');
   showBack(true);
   cam.loose = true;
   cam.moveTo(cam.framing(rectOf(def), freeArea(), def.pad ?? 0.06), 0.75, () => def.opened?.());
+}
+
+// Puts the panel at (x, y) on screen, kept wholly in view; null puts it back
+// in its usual place (bottom middle, or the side on a short wide screen).
+function placePanel(pos) {
+  const panel = $('panel');
+  if (!pos) {
+    for (const k of ['left', 'top', 'right', 'bottom', 'transform']) panel.style[k] = '';
+    return;
+  }
+  const box = panel.getBoundingClientRect();
+  const x = Math.max(4, Math.min(innerWidth - box.width - 4, pos.x));
+  const y = Math.max(4, Math.min(innerHeight - box.height - 4, pos.y));
+  Object.assign(panel.style, { left: `${x}px`, top: `${y}px`, right: 'auto', bottom: 'auto', transform: 'none' });
+}
+
+// Drag the panel by its title bar (mouse or touch), or nudge it with the arrow keys.
+function movable(panel, head) {
+  head.addEventListener('pointerdown', e => {
+    if (e.target.closest('button') || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const box = panel.getBoundingClientRect();
+    const dx = e.clientX - box.left, dy = e.clientY - box.top;
+    panel.classList.add('moving');
+    try { head.setPointerCapture(e.pointerId); } catch {}
+    const move = ev => placePanel({ x: ev.clientX - dx, y: ev.clientY - dy });
+    const up = () => {
+      panel.classList.remove('moving');
+      head.removeEventListener('pointermove', move);
+      head.removeEventListener('pointerup', up);
+      head.removeEventListener('pointercancel', up);
+    };
+    head.addEventListener('pointermove', move);
+    head.addEventListener('pointerup', up);
+    head.addEventListener('pointercancel', up);
+    e.preventDefault();
+  });
+  head.addEventListener('keydown', e => {
+    const step = { ArrowLeft: [-24, 0], ArrowRight: [24, 0], ArrowUp: [0, -24], ArrowDown: [0, 24] }[e.key];
+    if (!step) return;
+    const box = panel.getBoundingClientRect();
+    placePanel({ x: box.left + step[0], y: box.top + step[1] });
+    e.preventDefault();
+    e.stopPropagation();   // the arrows move the panel here, not the view
+  });
 }
 
 function endCloseup() {

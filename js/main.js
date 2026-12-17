@@ -40,7 +40,7 @@ initDecor();
 // leaves the rest of the room working.
 const TOYS = ['./room/tree.js', './room/presents.js', './room/fireplace.js', './room/stockings.js', './room/musicbox.js', './room/nutcrackers.js', './room/clocks.js', './room/train.js', './room/bookcase.js', './room/globe.js', './room/table.js', './room/dog.js', './room/cat.js',
   './room/gingerbread.js', './room/critters.js', './outside/outside.js', './outside/snowman.js', './outside/play.js', './room/teddies.js',
-  './outside/town.js', './outside/santa.js', './outside/postclock.js', './room/painting.js', './outside/pond.js', './room/calendar.js'];
+  './outside/town.js', './outside/santa.js', './outside/postclock.js', './room/painting.js', './outside/pond.js', './outside/scenery.js', './outside/house.js', './room/calendar.js', './room/piano.js'];
 
 // Each SVG is drawn once over a margin wider than the screen and kept on the
 // graphics card; turning just slides it (a CSS transform), so nothing is
@@ -173,6 +173,14 @@ window.__xmas = {
       const { openCloseup } = await import('./core/ui.js');
       openCloseup(m.calendarApi.closeup);
       step(1);
+    },
+    // At the piano (&song= a carol to play, &st= seconds in).
+    async piano(p) {
+      const m = await import('./room/piano.js');
+      const { openCloseup } = await import('./core/ui.js');
+      openCloseup(m.pianoApi.closeup);
+      step(1);
+      if (p.get('song') != null) { m.pianoApi.playCarol(Number(p.get('song'))); step(Number(p.get('st') || 3)); }
     },
     async book(p) {
       const r = await import('./reader.js');
