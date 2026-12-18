@@ -4,7 +4,7 @@
 // a reindeer, a toy drum, a framed photo, a brass bell and a poinsettia. The
 // Christmas books (gold titles) can be taken down and read.
 
-import { g, f1, makeRng } from '../core/util.js';
+import { g, f1, makeRng, setAttr } from '../core/util.js';
 import { wallPoint, wallMatrix } from '../core/pano.js';
 import { onFrame, tween, time, still } from '../core/loop.js';
 import { hit } from '../core/input.js';
@@ -193,8 +193,8 @@ function update(t) {
     const a = t * (0.4 + swirl * 4) + i * 2.1;
     const r = 1.4 + (i % 3) * 1.4;
     const settle = 1 - swirl;
-    c.setAttribute('cx', f1(6 + Math.cos(a) * r * (0.4 + swirl)));
-    c.setAttribute('cy', f1(-10 + Math.sin(a * 1.3) * r * swirl + settle * (4 - (i % 3))));
+    setAttr(c, 'cx', f1(6 + Math.cos(a) * r * (0.4 + swirl)));
+    setAttr(c, 'cy', f1(-10 + Math.sin(a * 1.3) * r * swirl + settle * (4 - (i % 3))));
   });
 }
 

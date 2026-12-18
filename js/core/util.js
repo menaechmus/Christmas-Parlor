@@ -66,6 +66,14 @@ export function el(tag, attrs = {}, parent = null, html = '') {
 
 export const g = (parent, attrs = {}, html = '') => el('g', attrs, parent, html);
 
+// Sets an attribute only if it changes. Writing an attribute, even to the
+// value it already has, makes the browser repaint that part of the picture;
+// on a phone, repainting something every frame for nothing can flicker.
+export function setAttr(node, name, value) {
+  const v = String(value);
+  if (node.getAttribute(name) !== v) node.setAttribute(name, v);
+}
+
 // Sets a transform quickly: translate, then rotate (degrees) and scale.
 export function place(node, x, y, rot = 0, sx = 1, sy = sx) {
   let t = `translate(${x.toFixed(2)} ${y.toFixed(2)})`;

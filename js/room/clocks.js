@@ -5,7 +5,7 @@
 // cuckoo calls the hours; tap its little door to call it out, and tap or
 // drag its pinecone weights to wind it.
 
-import { g, f1 } from '../core/util.js';
+import { g, f1, setAttr } from '../core/util.js';
 import { at, wallPoint, wallMatrix, wrapNear } from '../core/pano.js';
 import { onFrame, after, tween, still, reducedMotion } from '../core/loop.js';
 import { hit, setLabel } from '../core/input.js';
@@ -147,7 +147,7 @@ function updateGrandfather(t, dt, now) {
   gf.amp += (target - gf.amp) * Math.min(1, dt * (gf.running ? 0.8 : 0.5));
   const phase = still ? 0.3 : t * Math.PI;
   const a = Math.sin(phase) * gf.amp;
-  gf.pend.setAttribute('transform', `rotate(${a.toFixed(2)} 0 -146)`);
+  setAttr(gf.pend, 'transform', `rotate(${a.toFixed(2)} 0 -146)`);
   // Tick at each end of the swing, when the clock is in view.
   const side = Math.sign(Math.cos(phase));
   if (side !== gf.lastSide && gf.amp > 1 && S.mode === 'room') {
@@ -155,11 +155,13 @@ function updateGrandfather(t, dt, now) {
     const x = wrapNear(gf.p.x, roomCam.cx);
     if (Math.abs(x - roomCam.cx) < roomCam.w * 0.7) play(side > 0 ? 'tick' : 'tock', { x, y: gf.face.y, gain: 0.6 });
   }
+  // The hands move once a second (the hour hand once a minute): only then is
+  // the face redrawn, not every frame.
   if (gf.running || gf.amp > 0.5) {
     const h = now.getHours() % 12, m = now.getMinutes(), s = now.getSeconds();
-    gf.hour.setAttribute('transform', `rotate(${((h + m / 60) * 30).toFixed(2)} 0 -177)`);
-    gf.min.setAttribute('transform', `rotate(${((m + s / 60) * 6).toFixed(2)} 0 -177)`);
-    gf.sec.setAttribute('transform', `rotate(${(s * 6).toFixed(1)} 0 -170)`);
+    setAttr(gf.hour, 'transform', `rotate(${((h + m / 60) * 30).toFixed(1)} 0 -177)`);
+    setAttr(gf.min, 'transform', `rotate(${((m + s / 60) * 6).toFixed(1)} 0 -177)`);
+    setAttr(gf.sec, 'transform', `rotate(${(s * 6).toFixed(1)} 0 -170)`);
   }
 }
 
@@ -228,8 +230,8 @@ function drawCuckoo() {
 function drawWeights() {
   const [l, r] = ck.weights;
   ck.chains.innerHTML = `<path d="M-6 14V${f1(l)}M6 14V${f1(r)}M-3 14V${f1(66 - l)}M3 14V${f1(66 - r)}"/>`;
-  ck.wL.setAttribute('transform', `translate(-6 ${f1(l)})`);
-  ck.wR.setAttribute('transform', `translate(6 ${f1(r)})`);
+  setAttr(ck.wL, 'transform', `translate(-6 ${f1(l)})`);
+  setAttr(ck.wR, 'transform', `translate(6 ${f1(r)})`);
 }
 
 function wind(side, by) {
@@ -260,18 +262,18 @@ export function cuckoo(count) {
 // Each door swings on its outer edge.
 function drawDoors() {
   const s = (1 - ck.open * 0.85).toFixed(3);
-  ck.doorL.setAttribute('transform', `translate(-4.4 0) scale(${s} 1) translate(4.4 0)`);
-  ck.doorR.setAttribute('transform', `translate(4.4 0) scale(${s} 1) translate(-4.4 0)`);
+  setAttr(ck.doorL, 'transform', `translate(-4.4 0) scale(${s} 1) translate(4.4 0)`);
+  setAttr(ck.doorR, 'transform', `translate(4.4 0) scale(${s} 1) translate(-4.4 0)`);
 }
 
 function updateCuckoo(t, dt, now) {
   if (!nearView(ck.pt.x, 300)) return;
   ck.kick = Math.max(0, (ck.kick || 0) - dt * 0.5);
   const a = still ? 0 : Math.sin(t * Math.PI * 1.6) * (reducedMotion ? 4 : 10) * (1 + ck.kick);
-  ck.pend.setAttribute('transform', `rotate(${a.toFixed(2)} 0 14)`);
+  setAttr(ck.pend, 'transform', `rotate(${a.toFixed(2)} 0 14)`);
   const h = now.getHours() % 12, m = now.getMinutes();
-  ck.hour.setAttribute('transform', `rotate(${((h + m / 60) * 30).toFixed(2)} 0 3)`);
-  ck.min.setAttribute('transform', `rotate(${(m * 6 + now.getSeconds() / 10).toFixed(2)} 0 3)`);
+  setAttr(ck.hour, 'transform', `rotate(${((h + m / 60) * 30).toFixed(1)} 0 3)`);
+  setAttr(ck.min, 'transform', `rotate(${(m * 6 + now.getSeconds() / 10).toFixed(1)} 0 3)`);
   // The weights creep down as the clock runs.
   if (!still) {
     ck.weights[0] = Math.min(WMAX, ck.weights[0] + dt * 0.02);

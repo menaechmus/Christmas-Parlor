@@ -4,7 +4,7 @@
 // lights the room; it burns down over a few minutes. Tap the poker to stir
 // up sparks. Above: a wreath; along the mantel: garland and candles.
 
-import { el, g, f1, noise1, clamp, mix, chance, rr } from '../core/util.js';
+import { el, g, f1, noise1, clamp, mix, chance, rr, setAttr } from '../core/util.js';
 import { S } from '../core/scene.js';
 import { wallPoint, wallMatrix, flatTop, floorXZ, wrapNear } from '../core/pano.js';
 import { onFrame, tween, still, reducedMotion, time } from '../core/loop.js';
@@ -176,8 +176,8 @@ function addLog(char = 0, quiet = false) {
 }
 
 function paintLog(log) {
-  log.bark.setAttribute('fill', mix('#6b4226', '#1c1412', clamp(log.char, 0, 1)));
-  log.cracks.setAttribute('opacity', (clamp(log.char * 1.6 - 0.2, 0, 1) * (0.5 + 0.5 * fire.level)).toFixed(2));
+  setAttr(log.bark, 'fill', mix('#6b4226', '#1c1412', clamp(log.char, 0, 1)));
+  setAttr(log.cracks, 'opacity', (clamp(log.char * 1.6 - 0.2, 0, 1) * (0.5 + 0.5 * fire.level)).toFixed(2));
 }
 
 function drawBasket() {
@@ -297,8 +297,8 @@ function update(t, dt) {
   const level = reducedMotion ? fire.level * 0.8 : fire.level;
   flames.forEach((f, i) => f.setAttribute('d', flamePath(tt, i, level)));
   const fl = flick(tt);
-  glowDisc.setAttribute('opacity', (0.3 + 0.7 * fire.level * fl).toFixed(3));
-  emberBed.setAttribute('opacity', (0.5 + 0.5 * fl).toFixed(3));
+  setAttr(glowDisc, 'opacity', (0.3 + 0.7 * fire.level * fl).toFixed(3));
+  setAttr(emberBed, 'opacity', (0.5 + 0.5 * fl).toFixed(3));
   if (still || reducedMotion) return;
   sparkTimer -= dt;
   if (sparkTimer <= 0) {
