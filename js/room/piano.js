@@ -6,7 +6,7 @@
 
 import { el, g, f1 } from '../core/util.js';
 import { S } from '../core/scene.js';
-import { wallPoint, wallMatrix, wallRect, flatTop, R as WALL_R, F, EYE } from '../core/pano.js';
+import { wallX, R as WALL_R, F, EYE, HZ } from '../core/pano.js';
 import { onFrame, time, tween } from '../core/loop.js';
 import { hit, onKey } from '../core/input.js';
 import { playNote, play } from '../core/sound.js';
@@ -33,7 +33,7 @@ const standState = {}, panelState = {};
 let shownSong = -1, dragKey = null, songKey = null, lastIdx = -2;
 
 export function init() {
-  P = wallPoint(W, U, KEY_H, KEY_D1);
+  P = wp(0, KEY_H, KEY_D1);
   place = { x: P.x, y: P.y };
   root = part('mid', P.x);
   root.insertAdjacentHTML('beforeend', `<defs>
@@ -71,14 +71,39 @@ export function init() {
   onFrame(update, 44);
 }
 
-const wp = (x, h, d) => wallPoint(W, U + x, h, d);
-// The point (x, h) on a front drawn flat with wallMatrix(W, U, h0, d), so
-// edges that meet such a front land exactly on it.
+// The piano is turned a little out from the wall to face you, so it is seen
+// head-on, its keys straight: it is drawn on a plane square to your line of
+// sight to it (at its direction, FACE.x), its back FACE.d from where you
+// stand. x runs along its front (cm, 0 its middle), h is height, d is depth
+// out from its back.
+const FACE = { x: wallX(W) + F * Math.atan(U / WALL_R), d: Math.hypot(U, WALL_R) - 12 };
+const wp = (x, h, d = 0) => {
+  const r = FACE.d - d, q = Math.hypot(x, r);
+  return { x: FACE.x + F * Math.atan(x / r), y: HZ - (h - EYE) * F / q, k: F / q };
+};
+// A front drawn flat, in cm from (0, h0) at depth d: facing you, it is a plain scale.
+const flat = (h0, d) => {
+  const k = F / (FACE.d - d);
+  return `matrix(${k.toFixed(4)} 0 0 ${k.toFixed(4)} ${FACE.x.toFixed(2)} ${(HZ - (h0 - EYE) * k).toFixed(2)})`;
+};
+// The point (x, h) on such a front, so edges that meet it land exactly on it.
 function flatAt(h0, d) {
-  const r = WALL_R - d, a = Math.atan(U / r), c = Math.cos(a), sn = Math.sin(a);
-  const o = wallPoint(W, U, h0, d);
-  const A = F * c * c / r, B = (h0 - EYE) * F * sn * c * c / (r * r), D = F * c / r;
-  return (x, h) => ({ x: o.x + A * x, y: o.y + B * x + D * (h0 - h) });
+  const k = F / (FACE.d - d), oy = HZ - (h0 - EYE) * k;
+  return (x, h) => ({ x: FACE.x + k * x, y: oy + k * (h0 - h) });
+}
+// A rectangle at depth d from x1 to x2 and h1 to h2, its edges sampled.
+function rect(x1, x2, h1, h2, d) {
+  const n = Math.max(2, Math.ceil(Math.abs(x2 - x1) / 8));
+  const top = [], bot = [];
+  for (let i = 0; i <= n; i++) { const x = x1 + (x2 - x1) * i / n; top.push(wp(x, h2, d)); bot.push(wp(x, h1, d)); }
+  return 'M' + [...top, ...bot.reverse()].map(p => `${f1(p.x)} ${f1(p.y)}`).join('L') + 'Z';
+}
+// The lid: its back edge along the case's back, its front edge the top of the
+// flat upper front (so the two meet with no gap).
+function lidTop(h, d, x1, x2, fx1, fx2) {
+  const n = Math.max(2, Math.ceil((x2 - x1) / 6)), front = flatAt(h, d), back = [];
+  for (let i = 0; i <= n; i++) back.push(wp(x1 + (x2 - x1) * i / n, h, 0));
+  return 'M' + [...back, front(fx2, h), front(fx1, h)].map(p => `${f1(p.x)} ${f1(p.y)}`).join('L') + 'Z';
 }
 const pts = list => list.map(p => `${f1(p.x)} ${f1(p.y)}`).join('L');
 
@@ -87,21 +112,19 @@ function drawBody() {
   const body = g(root, { class: 'pianoBody' });
   // A soft shadow on the floor.
   body.insertAdjacentHTML('beforeend', `<path d="M${pts([wp(-HW - 2, 0, 0), wp(HW + 2, 0, 0), wp(HW + 4, 0, 50), wp(-HW - 4, 0, 50)])}Z" fill="#000" opacity=".2"/>`);
-  drawSide(body);
-  // The lid: its front edge meets the upper front exactly (pano.flatTop).
-  const lid = flatTop(W, U, TOP_H, UP_D, U - HW, U + HW, U - HW - 1, U + HW + 1);
-  el('path', { d: lid.d, fill: 'url(#pianoTop)' }, body);
+  // The lid: its front edge meets the upper front exactly. (Seen head-on, neither end of the case shows.)
+  el('path', { d: lidTop(TOP_H, UP_D, -HW, HW, -HW - 1, HW + 1), fill: 'url(#pianoTop)' }, body);
   // The lower front panel, set back under the keyboard, and the front legs.
-  g(body, { transform: wallMatrix(W, U, 66, 40) }, `
+  g(body, { transform: flat(66, 40) }, `
     <rect x="-${HW}" y="0" width="${HW * 2}" height="66" fill="url(#pianoWood)"/>
     <rect x="-38" y="8" width="76" height="40" rx="2" fill="none" stroke="#8a4a30" stroke-width=".8"/>
     <rect x="-36" y="10" width="72" height="36" rx="2" fill="none" stroke="#2a0e08" stroke-width=".6"/>
     <path d="M-10 26q10 -8 20 0q-10 8 -20 0z" fill="none" stroke="#c9a050" stroke-width=".7"/>
     <rect x="-${HW}" y="60" width="${HW * 2}" height="6" fill="#2a0e08"/>`);
-  g(body, { transform: wallMatrix(W, U, 7, 44) }, `
+  g(body, { transform: flat(7, 44) }, `
     <path d="M-9 0h4.6l-.6 -3h-3.4zM4.4 0h4.6l-.6 -3h-3.4z" fill="url(#brass)"/>
     <path d="M-9.5 0.2h5.6M3.9 0.2h5.6" stroke="#6e4c14" stroke-width=".4"/>`);
-  g(body, { transform: wallMatrix(W, U, 66, 47) }, `
+  g(body, { transform: flat(66, 47) }, `
     ${[-1, 1].map(s => `<path d="M${s * 47.5 - 2.6} 0h5.2l-.8 4h-3.6zM${s * 47.5 - 1.8} 4h3.6l-.4 52h-2.8z" fill="url(#pianoWood)"/>
       <path d="M${s * 47.5 - 2.4} 10h4.8M${s * 47.5 - 2.2} 50h4.4" stroke="#8a4a30" stroke-width=".8"/>
       <circle cx="${s * 47.5}" cy="64.2" r="2" fill="url(#brass)"/><rect x="${s * 47.5 - 1.6}" y="56" width="3.2" height="6.4" fill="#2a0e08"/>`).join('')}`);
@@ -111,13 +134,13 @@ function drawBody() {
     const [x1, x2] = a < b ? [a, b] : [b, a];
     body.insertAdjacentHTML('beforeend', `
       <path d="M${pts([wp(x1, 75, KEY_D0), wp(x2, 75, KEY_D0), wp(x2, 75, KEY_D1 + 1), wp(x1, 75, KEY_D1 + 1)])}Z" fill="#7a3a24"/>
-      <path d="${wallRect(W, U + x1, U + x2, 66, 75, KEY_D1 + 1)}" fill="url(#pianoWood)"/>`);
+      <path d="${rect(x1, x2, 66, 75, KEY_D1 + 1)}" fill="url(#pianoWood)"/>`);
   }
   // The key slip under the keys.
-  body.insertAdjacentHTML('beforeend', `<path d="${wallRect(W, U - KB, U + KB, 66, KEY_H - 1.9, KEY_D1 + 0.6)}" fill="#4a1e12"/>
-    <path d="${wallRect(W, U - KB, U + KB, KEY_H - 2.4, KEY_H - 1.9, KEY_D1 + 0.6)}" fill="#8a4a30"/>`);
+  body.insertAdjacentHTML('beforeend', `<path d="${rect(-KB, KB, 66, KEY_H - 1.9, KEY_D1 + 0.6)}" fill="#4a1e12"/>
+    <path d="${rect(-KB, KB, KEY_H - 2.4, KEY_H - 1.9, KEY_D1 + 0.6)}" fill="#8a4a30"/>`);
   // The upper case, with a gilded scroll, and the music rest.
-  g(body, { transform: wallMatrix(W, U, TOP_H, UP_D) }, `
+  g(body, { transform: flat(TOP_H, UP_D) }, `
     <rect x="-${HW}" y="0" width="${HW * 2}" height="${TOP_H - KEY_H}" fill="url(#pianoWood)"/>
     <rect x="-${HW + 1}" y="-.2" width="${HW * 2 + 2}" height="1.4" fill="#8a4a30"/>
     <rect x="-40" y="2.4" width="80" height="6.6" rx="1" fill="none" stroke="#c9a050" stroke-width=".5"/>
@@ -134,37 +157,6 @@ function drawBody() {
   g(body, { transform: `translate(${f1(bp.x)} ${f1(bp.y)}) scale(${(bp.k).toFixed(3)})` }, `
     <rect x="-11" y="-2.4" width="22" height="2.4" fill="#2f5a3c"/><rect x="-10" y="-4.6" width="20" height="2.2" fill="#7a1a1e"/><rect x="-11.6" y="-6.6" width="21" height="2" fill="#1f3a5e"/>
     <path d="M-11 -1.2h22M-10 -3.5h20M-11.6 -5.6h21" stroke="#e0c070" stroke-width=".3"/>`);
-}
-
-// The end of the case turned towards the room (the left one, right of the
-// wall's middle), from exact points so it meets the lid, the cheek block and
-// the lower front without a seam. Its edges are sampled, to bend with the room.
-function drawSide(body) {
-  const ex = U > 0 ? -HW : HW;
-  const P = (h, d) => wp(ex, h, d);
-  const run = (h0, d0, h1, d1, n) => Array.from({ length: n + 1 }, (_, i) => P(h0 + ((h1 - h0) * i) / n, d0 + ((d1 - d0) * i) / n));
-  // Where it meets the flat lower and upper fronts, it follows their mapping.
-  const lower = flatAt(66, 40), upper = flatAt(TOP_H, UP_D);
-  const lowerEdge = [0, 22, 44, 66].map(h => lower(ex, h));
-  const upperEdge = [75, 86].map(h => upper(ex, h));
-  const outline = [
-    ...run(0, 0, 0, 34, 5),                 // along the floor
-    ...lowerEdge,                           // up the lower front
-    ...run(66, 47, 75, 47, 1),              // the keyboard's cheek
-    ...run(75, 44, 75, 33, 2),              // back along its top
-    ...upperEdge,                           // up the upper case
-    ...run(86, 24, 86, 0, 4),               // back along the lid's edge
-  ];
-  const front = [...lowerEdge, ...run(66, 47, 75, 47, 1), ...run(75, 44, 75, 33, 2), ...upperEdge];
-  const inset = [P(8, 5), P(8, 35), P(60, 35), P(60, 5)];
-  const side = g(body, { class: 'pianoSide' });
-  side.innerHTML = `
-    <path d="M${pts(outline)}Z" fill="#3e1a10"/>
-    <path d="M${pts([P(0, 0), P(0, 40), P(5, 40), P(5, 0)])}Z" fill="#240c06"/>
-    <path d="M${pts(inset)}Z" fill="none" stroke="#5e2616" stroke-width=".9"/>
-    <path d="M${pts(inset)}Z" fill="none" stroke="#1e0a04" stroke-width=".5" transform="translate(.6 .6)"/>
-    <path d="M${pts(front)}" fill="none" stroke="#8a4a30" stroke-width="1" stroke-linejoin="round"/>
-    <path d="M${pts(run(86, 30, 86, 0, 5))}" fill="none" stroke="#9a5a38" stroke-width=".8"/>`;
 }
 
 // --- the keys ---------------------------------------------------------------------------------------
@@ -187,19 +179,19 @@ function drawKeys() {
     const up = quad(KEY_H), down = quad(KEY_H - 0.6);
     const node = g(keyLayer);
     const top = el('path', { d: `M${pts(up)}Z`, fill: '#fbf7ec', stroke: '#b9ae9a', 'stroke-width': 0.35 }, node);
-    const front = el('path', { d: wallRect(W, U + k.x1, U + k.x2, KEY_H - 1.9, KEY_H, KEY_D1), fill: '#e8dfcc', stroke: '#b9ae9a', 'stroke-width': 0.3 }, node);
+    const front = el('path', { d: rect(k.x1, k.x2, KEY_H - 1.9, KEY_H, KEY_D1), fill: '#e8dfcc', stroke: '#b9ae9a', 'stroke-width': 0.3 }, node);
     keys.push({ ...k, f: freq(k.name), black: false, node, top, front, dUp: `M${pts(up)}Z`, dDown: `M${pts(down)}Z`,
-      fUp: wallRect(W, U + k.x1, U + k.x2, KEY_H - 1.9, KEY_H, KEY_D1), fDown: wallRect(W, U + k.x1, U + k.x2, KEY_H - 2.5, KEY_H - 0.6, KEY_D1), poly: up, down: false });
+      fUp: rect(k.x1, k.x2, KEY_H - 1.9, KEY_H, KEY_D1), fDown: rect(k.x1, k.x2, KEY_H - 2.5, KEY_H - 0.6, KEY_D1), poly: up, down: false });
   }
   for (const k of blacks) {
     const quad = h => [wp(k.x1, h, KEY_D0), wp(k.x2, h, KEY_D0), wp(k.x2, h, BLACK_D1), wp(k.x1, h, BLACK_D1)];
     const up = quad(BLACK_H), down = quad(BLACK_H - 0.5);
     const node = g(keyLayer);
-    const front = el('path', { d: wallRect(W, U + k.x1, U + k.x2, KEY_H, BLACK_H, BLACK_D1), fill: '#0e0a0a' }, node);
+    const front = el('path', { d: rect(k.x1, k.x2, KEY_H, BLACK_H, BLACK_D1), fill: '#0e0a0a' }, node);
     const top = el('path', { d: `M${pts(up)}Z`, fill: '#1e1716' }, node);
     const shine = el('path', { d: `M${pts([wp(k.x1 + 0.6, BLACK_H, KEY_D0 + 1), wp(k.x1 + 1.2, BLACK_H, KEY_D0 + 1), wp(k.x1 + 1.2, BLACK_H, BLACK_D1 - 1), wp(k.x1 + 0.6, BLACK_H, BLACK_D1 - 1)])}Z`, fill: '#5a4a48', opacity: 0.7 }, node);
     keys.push({ ...k, f: freq(k.name), black: true, node, top, front, shine, dUp: `M${pts(up)}Z`, dDown: `M${pts(down)}Z`,
-      fUp: wallRect(W, U + k.x1, U + k.x2, KEY_H, BLACK_H, BLACK_D1), fDown: wallRect(W, U + k.x1, U + k.x2, KEY_H, BLACK_H - 0.5, BLACK_D1), poly: up, down: false });
+      fUp: rect(k.x1, k.x2, KEY_H, BLACK_H, BLACK_D1), fDown: rect(k.x1, k.x2, KEY_H, BLACK_H - 0.5, BLACK_D1), poly: up, down: false });
   }
   // Black keys sit on top of the white ones.
   for (const k of keys) if (k.black) keyLayer.appendChild(k.node);
@@ -246,7 +238,7 @@ function strike(k) {
 // --- the music stand and the sheet music ------------------------------------------------------------------
 function drawStand() {
   // A sheet standing on the music rest, rising above the lid.
-  const stand = g(root, { transform: wallMatrix(W, U, 101, UP_D + 1.5) });
+  const stand = g(root, { transform: flat(101, UP_D + 1.5) });
   stand.innerHTML = `
     <path d="M-16.5 0.8L16.5 0.8L17 26.4L-17 26.4Z" fill="#000" opacity=".18" transform="translate(.6 .4)"/>
     <path d="M-17 0L17 0L17 26L-17 26Z" fill="#fbf6ea"/>
@@ -316,16 +308,11 @@ export function playCarol(i) {
 function drawBench() {
   const bench = g(root, { class: 'pianoBench' });
   const D0 = 74, D1 = 98, H = 48;
-  g(bench, { transform: wallMatrix(W, U, H, D0) }, `
+  g(bench, { transform: flat(H, D0) }, `
     <path d="M-29 4v44M29 4v44" stroke="#3a1810" stroke-width="3"/>`);
-  // Its end turned towards the room: the apron's end and the cushion's.
-  const ex = U > 0 ? -32 : 32;
-  bench.insertAdjacentHTML('beforeend', `<path d="M${pts([wp(ex, H - 6, D0), wp(ex, H - 6, D1), wp(ex, H, D1), wp(ex, H, D0)])}Z" fill="#3a1810"/>
-    <path d="M${pts([wp(ex, H - 5, D0 + 1), wp(ex, H - 5, D1 - 1)])}" stroke="#9a6a3a" stroke-width=".5"/>
-    <path d="M${pts([wp(ex, H, D0), wp(ex, H, D1), wp(ex, H + 1.4, D1), wp(ex, H + 1.4, D0)])}Z" fill="#8a1420"/>`);
   bench.insertAdjacentHTML('beforeend', `<path d="M${pts([wp(-32, H + 1.4, D0), wp(32, H + 1.4, D0), wp(32, H + 1.4, D1), wp(-32, H + 1.4, D1)])}Z" fill="url(#velvet2)"/>
     <path d="M${pts([wp(-30, H + 1.6, D0 + 3), wp(30, H + 1.6, D0 + 3), wp(30, H + 1.6, D1 - 3), wp(-30, H + 1.6, D1 - 3)])}Z" fill="#d23a46" opacity=".35"/>`);
-  g(bench, { transform: wallMatrix(W, U, H, D1) }, `
+  g(bench, { transform: flat(H, D1) }, `
     <path d="M-32 -1.4h64v1.8q-32 2 -64 0z" fill="#9a1624"/>
     <rect x="-32" y="0" width="64" height="6" fill="url(#pianoWood)"/>
     <path d="M-30 1.6h60" stroke="#c9a050" stroke-width=".4"/>
@@ -367,13 +354,14 @@ const SHORT = { 'We Wish You a Merry Christmas': 'We Wish You…' };
 const closeup = {
   id: 'piano',
   title: 'The piano',
+  // Close on the keys, from end to end, and from under them up to the top of
+  // the sheet music on the stand (so it is never cut off).
   rect: () => {
-    // All four corners: the near end of the keyboard sits lower on screen.
-    const c = [wp(-HW - 3, 103, KEY_D1), wp(HW + 3, 103, KEY_D1), wp(-HW - 3, 64, KEY_D1 + 2), wp(HW + 3, 64, KEY_D1 + 2)];
-    const xs = c.map(p => p.x), ys = c.map(p => p.y);
-    return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+    const l = wp(-KB - 1.5, KEY_H, KEY_D1), r = wp(KB + 1.5, KEY_H, KEY_D1);
+    const top = wp(0, 102, UP_D + 1.5).y, bottom = wp(0, 64, KEY_D1 + 1).y;
+    return { x: l.x, y: top, w: r.x - l.x, h: bottom - top };
   },
-  pad: 0.03,
+  pad: 0.02,
   panel(box) {
     const t = tabs(box, [
       { id: 'carols', label: 'Carols', icon: ICON.note, build: pane => {
