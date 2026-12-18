@@ -20,6 +20,7 @@ const DEFAULTS = {
   piano: 0,                    // the carol last chosen at the piano
   presentRound: 0,
   books: {},                   // the page reached in each book
+  snowballBest: 0,             // the best score at the snowball gallery
 };
 
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
@@ -69,6 +70,7 @@ function clean(raw) {
   out.carol = Number.isInteger(raw.carol) && raw.carol >= 0 && raw.carol < 20 ? raw.carol : 0;
   out.piano = Number.isInteger(raw.piano) && raw.piano >= 0 && raw.piano < 20 ? raw.piano : 0;
   out.presentRound = Number.isInteger(raw.presentRound) && raw.presentRound >= 0 ? raw.presentRound % 60 : 0;
+  out.snowballBest = Math.round(num(raw.snowballBest, 0, 0, 9999));
   if (isObj(raw.books)) {
     for (const [id, page] of Object.entries(raw.books).slice(0, 20)) {
       if (typeof id === 'string' && Number.isInteger(page) && page >= 0 && page < 5000) out.books[id.slice(0, 30)] = page;

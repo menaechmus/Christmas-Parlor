@@ -511,6 +511,9 @@ export function init() {
   place('oak in the yard', 640, 716, tree('oak', 290), front);
   place('maple at the foot of the hill', 1560, 718, tree('maple', 200), front);
   place('holly by the clock', 905, 626, shrub('holly', 40), front);
+  // In the field between the barn and the woodshed, by the ends of the fence (clear of the snowball gallery).
+  place('holly by the barn fence', -1902, 650, shrub('holly', 38), front);
+  place('boxwood by the woodshed fence', -1068, 652, shrub('boxwood', 40), front);
   place('holly by the pond', 2288, 642, shrub('holly', 44), front);
   place('winterberry by the pond', 2702, 642, shrub('winterberry', 46), front);
   for (const [x, w, kind] of [[1405, 46, 'boxwood'], [1452, 34, 'boxwood'], [1690, 52, 'boxwood'], [1745, 36, 'holly'], [1880, 44, 'boxwood'], [1922, 30, 'dogwood']]) {

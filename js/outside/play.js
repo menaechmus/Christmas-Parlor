@@ -36,7 +36,15 @@ export function init() {
 }
 
 // --- snowballs ---------------------------------------------------------------------------------
-let throwing = false;
+let throwing = false, landHook = null;
+// The snowball gallery (gallery.js) judges where snowballs land while it runs:
+// fn(pt) returns true if it dealt with the landing.
+export function setLandHook(fn) { landHook = fn; }
+// Turns off "Snowballs" (tap to throw anywhere), e.g. when the gallery starts.
+export function stopThrowing() {
+  const btn = document.querySelector('#yardbar [data-act="throw"]');
+  if (throwing && btn) toggleThrow(btn);
+}
 function toggleThrow(btn) {
   throwing = !throwing;
   btn.setAttribute('aria-pressed', String(throwing));
@@ -59,6 +67,7 @@ export function throwAt(pt) {
 }
 
 function land(pt) {
+  if (landHook?.(pt)) return;
   play('thud', pt);
   emit('puff', pt.x, pt.y, 12, { space: 'world', spread: 90, vy: -60 });
   const man = snowmanAt(pt.x, pt.y);

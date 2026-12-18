@@ -21,7 +21,7 @@ export function yardAction(name, fn) { actions[name] = fn; }
 export function init() {
   hit(S.doorPanel, { label: 'Front door: step outside', size: 60, tap: goOutside });
   // A picture on each of the yard's buttons.
-  for (const [act, ic] of [['dress', ICON.snowman], ['throw', ICON.snowball], ['sled', ICON.sled]]) {
+  for (const [act, ic] of [['dress', ICON.snowman], ['throw', ICON.snowball], ['sled', ICON.sled], ['game', ICON.target]]) {
     const b = $('yardbar').querySelector(`[data-act="${act}"]`);
     if (!b) continue;
     b.classList.add('with-icon');

@@ -595,3 +595,42 @@ body.throwing #stage { cursor: crosshair; }
 #panel.bare .palette .item { width: 38px; height: 38px; }
 #panel.bare .palette .item svg { width: 31px; height: 31px; }
 #panel.tiny .panel-tabs { margin-bottom: 6px; padding-bottom: 6px; }
+
+/* --- the snowball gallery (gallery.js) -------------------------------------------- */
+body.game #yardbar, body.closeup #gamebar { display: none; }
+#gamebar {
+  position: absolute;
+  left: 50%;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: calc(100% - 20px);
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 1px solid var(--panel-edge);
+  color: var(--ink);
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  backdrop-filter: blur(6px);
+}
+#gamebar b { color: var(--gold); font: 700 1.25rem/1 Georgia, serif; margin-left: 6px; }
+#gamebar .gb-score { display: inline-flex; align-items: center; gap: 6px; }
+#gamebar .ico svg { width: 24px; height: 24px; display: block; }
+#gamebar .gb-best { color: var(--ink-dim); font-size: 0.9rem; }
+#gamebar .gb-best b { font-size: 1rem; }
+#gamebar .pips { display: flex; gap: 4px; }
+#gamebar .pips i { width: 13px; height: 13px; border-radius: 50%; background: #f4f8ff; box-shadow: inset -2px -2px 0 #c3cde6; transition: opacity 0.2s; }
+#gamebar .pips i.used { opacity: 0.22; }
+@media (max-width: 480px) {
+  #gamebar { gap: 9px; padding: 6px 12px; font-size: 0.85rem; }
+  #gamebar .gb-score > span:not(.ico) { display: none; }
+  #gamebar .pips i { width: 10px; height: 10px; }
+}
+#panel p.result b { color: var(--gold); font-size: 2rem; margin-right: 4px; }
+#panel .tally { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 2px 0 6px; color: var(--ink); font-size: 0.92rem; }
+#panel .tally > span { display: inline-flex; align-items: center; gap: 6px; }
+#panel .tally .ico svg { width: 26px; height: 26px; display: block; }

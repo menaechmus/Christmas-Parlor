@@ -7,9 +7,9 @@
 import { el, g, f1 } from '../core/util.js';
 import { S } from '../core/scene.js';
 import { wallPoint, wallMatrix, wallRect, flatTop, R as WALL_R, F, EYE } from '../core/pano.js';
-import { onFrame, time } from '../core/loop.js';
+import { onFrame, time, tween } from '../core/loop.js';
 import { hit, onKey } from '../core/input.js';
-import { playNote } from '../core/sound.js';
+import { playNote, play } from '../core/sound.js';
 import { emit } from '../core/fx.js';
 import { music, playSong, stopSong, songBeat } from '../core/music.js';
 import { CAROLS, freq } from '../core/carols.js';
@@ -18,7 +18,7 @@ import { openCloseup, choiceRow, button, toast, tabs } from '../core/ui.js';
 import { ICON, icon } from '../core/icons.js';
 import { part } from './room.js';
 import { poinsettia } from './decor.js';
-import { sheetSvg, lightNote } from './sheet.js';
+import { sheetSvg, lightNote, LINE_HEIGHT } from './sheet.js';
 
 const W = 'B', U = 118;               // on wall B, between the door and the cuckoo clock
 const HW = 52;                        // half its width
@@ -259,15 +259,42 @@ function drawStand() {
   showSong(store.piano);
 }
 
+// The stand shows three lines of a carol at a time: a page. When the
+// playing note runs past the page it turns to the next, and back to the
+// first when the carol ends.
+const LINES = 3;
+let standPage = 0, standRange = { first: 0, last: Infinity, pages: 1 }, turning = null;
+function drawStandPage(song, page) {
+  const mini = sheetSvg(song, { width: 330, systems: LINES, from: page * LINES });
+  const s = Math.min(31 / mini.width, 21.4 / (LINES * LINE_HEIGHT + 4));   // the same size on every page
+  standSheet.innerHTML = `<g class="pianoSheet" transform="translate(${f1(-mini.width * s / 2)} 3.6) scale(${s.toFixed(4)})">${mini.markup}</g>`;
+  standPage = page;
+  standRange = { first: mini.first, last: mini.last, pages: mini.pages };
+  for (const k of Object.keys(standState)) delete standState[k];
+}
+
+// Turns the stand's page: it folds over and the next unfolds, with a rustle.
+function turnStand(page) {
+  if (turning) return;
+  const song = CAROLS[shownSong % CAROLS.length];
+  play('page', place, { gain: 0.6 });
+  let swapped = false;
+  turning = tween(0.34, q => {
+    if (!swapped && q >= 0.5) {
+      swapped = true;
+      drawStandPage(song, page);
+      lightNote(standSheet, lastIdx, standState);
+    }
+    standSheet.setAttribute('transform', `scale(${Math.max(0.02, Math.abs(Math.cos(q * Math.PI))).toFixed(3)} 1)`);
+  }, { done: () => { standSheet.removeAttribute('transform'); turning = null; } });
+}
+
 // Puts carol `i` on the stand (and in the panel, if open).
 function showSong(i) {
   const song = CAROLS[i % CAROLS.length];
   shownSong = i;
-  const mini = sheetSvg(song, { width: 330, systems: 3 });
-  const s = Math.min(31 / mini.width, 21.4 / mini.height);
-  standSheet.innerHTML = `<g class="pianoSheet" transform="translate(${f1(-mini.width * s / 2)} 3.6) scale(${s.toFixed(4)})">${mini.markup}</g>`;
+  drawStandPage(song, 0);
   standSheet.parentNode.querySelector('.title').textContent = song.title;
-  for (const k of Object.keys(standState)) delete standState[k];
   if (panelSheet) {
     const width = Math.max(300, Math.min(720, panelSheet.clientWidth - 12 || 640));
     const sh = sheetSvg(song, { width });
@@ -386,8 +413,12 @@ function update(t) {
     for (let i = 0; i < notes.length; i++) if (notes[i].at <= beat) idx = i; else break;
     if (idx >= 0 && beat > notes[idx].at + notes[idx].len) idx = -1;
   }
+  // Back to the stand's first page once the tune is over.
+  if (beat < 0 && standPage !== 0 && !turning) turnStand(0);
   if (idx === lastIdx) return;
   lastIdx = idx;
+  // On to the next page when the tune runs past this one.
+  if (idx > standRange.last && standPage + 1 < standRange.pages) turnStand(standPage + 1);
   // The key for this note goes down; the last one comes up.
   const n = idx >= 0 ? music.notes[idx] : null;
   const k = n ? keys.find(x => x.name === n.name) : null;
@@ -401,9 +432,10 @@ function update(t) {
     const node = panelSheet.querySelector(`.n[data-i="${idx}"]`);
     if (node) {
       const box = panelSheet.getBoundingClientRect(), nb = node.getBoundingClientRect();
-      if (nb.top < box.top + 8 || nb.bottom > box.bottom - 8) panelSheet.scrollTop += nb.top - box.top - box.height * 0.35;
+      // Off the shown part: turn on, so its line is at the top.
+      if (nb.top < box.top + 8 || nb.bottom > box.bottom - 8) panelSheet.scrollTop += nb.top - box.top - 34;
     }
   }
 }
 
-export const pianoApi = { keys, closeup, playCarol, keyAt, strike, standState, panelState, where: wp, get sheet() { return panelSheet; }, stand: () => standSheet };
+export const pianoApi = { keys, closeup, playCarol, keyAt, strike, standState, panelState, where: wp, get sheet() { return panelSheet; }, stand: () => standSheet, get standPage() { return standPage; }, get standRange() { return standRange; } };

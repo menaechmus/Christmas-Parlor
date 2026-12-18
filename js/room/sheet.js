@@ -10,6 +10,7 @@ import { parse } from '../core/carols.js';
 const G = 7;                    // the gap between staff lines
 const HALF = G / 2;
 const SYS_H = 4 * G + 52;       // one line of music, with room above and below
+export const LINE_HEIGHT = SYS_H;
 const TOP = 26;                 // from a system's top to its top staff line
 const LETTERS = { C: 0, D: 1, E: 2, F: 3, G: 4, A: 5, B: 6 };
 const KEYSIG = { G: { F: '#' }, C: {} };
@@ -50,7 +51,8 @@ function flat(x, y) {
 
 // Lays a song out at `width` and returns { markup, width, height, count }.
 // `systems` limits it to the first so many lines (the piano's stand).
-export function sheetSvg(song, { width = 640, systems = Infinity } = {}) {
+// `from`: the first line (system) to draw, `systems`: how many, for a page of a longer tune.
+export function sheetSvg(song, { width = 640, systems = Infinity, from = 0 } = {}) {
   const notes = parse(song);
   const key = KEYSIG[song.key] || {};
   // Bars, and the commonest bar length for the time signature.
@@ -78,10 +80,11 @@ export function sheetSvg(song, { width = 640, systems = Infinity } = {}) {
     line.w += barW(b);
   }
   if (line.bars.length) lines.push(line);
-  const shown = lines.slice(0, systems);
+  const shown = lines.slice(from, from + systems);
   let out = '';
-  shown.forEach((ln, li) => {
-    const top = li * SYS_H + TOP, bottom = top + 4 * G;
+  shown.forEach((ln, k) => {
+    const li = from + k;   // the line's place in the whole tune
+    const top = k * SYS_H + TOP, bottom = top + 4 * G;
     const yOf = p => bottom - p * HALF;
     const x0 = 4, last = li === lines.length - 1;
     const room = width - 8 - headW(li === 0);
@@ -144,7 +147,12 @@ export function sheetSvg(song, { width = 640, systems = Infinity } = {}) {
     });
   });
   const height = shown.length * SYS_H + 4;
-  return { markup: out, width, height, count: notes.length, lines: lines.length };
+  const firstBar = shown[0]?.bars[0], lastLine = shown[shown.length - 1], lastBar = lastLine?.bars[lastLine.bars.length - 1];
+  return {
+    markup: out, width, height, count: notes.length, lines: lines.length,
+    first: firstBar ? firstBar[0] : 0, last: lastBar ? lastBar[lastBar.length - 1] : notes.length - 1,   // the notes on this page
+    pages: Number.isFinite(systems) ? Math.ceil(lines.length / systems) : 1,
+  };
 }
 
 // Lights note i in a rendered sheet (and dims those before it); -1 clears.

@@ -133,8 +133,9 @@ class Camera {
 }
 
 export const roomCam = new Camera({ x0: 0, x1: RW, y0: 0, y1: RH }, 3, true);
-// The yard outside: from the house front to the skating pond past the sledding hill.
-export const yardCam = new Camera({ x0: -800, x1: 2950, y0: 150, y1: 720 }, 2.5);
+// The yard outside: from the barn and the woodshed past the cabin, across
+// to the skating pond past the sledding hill.
+export const yardCam = new Camera({ x0: -2300, x1: 2950, y0: 150, y1: 720 }, 2.5);
 
 export const activeCam = () => (S.mode === 'outside' ? yardCam : roomCam);
 

@@ -40,7 +40,7 @@ initDecor();
 // leaves the rest of the room working.
 const TOYS = ['./room/tree.js', './room/presents.js', './room/fireplace.js', './room/stockings.js', './room/musicbox.js', './room/nutcrackers.js', './room/clocks.js', './room/train.js', './room/bookcase.js', './room/globe.js', './room/table.js', './room/dog.js', './room/cat.js',
   './room/gingerbread.js', './room/critters.js', './outside/outside.js', './outside/snowman.js', './outside/play.js', './room/teddies.js',
-  './outside/town.js', './outside/santa.js', './outside/postclock.js', './room/painting.js', './outside/pond.js', './outside/scenery.js', './outside/house.js', './room/calendar.js', './room/piano.js'];
+  './outside/town.js', './outside/santa.js', './outside/postclock.js', './room/painting.js', './outside/pond.js', './outside/scenery.js', './outside/house.js', './outside/gallery.js', './room/calendar.js', './room/piano.js'];
 
 // Each SVG is drawn once over a margin wider than the screen and kept on the
 // graphics card; turning just slides it (a CSS transform), so nothing is
@@ -175,6 +175,18 @@ window.__xmas = {
       step(1);
     },
     // At the piano (&song= a carol to play, &st= seconds in).
+    // The snowball gallery mid-game: &throws= snowballs at the wreath, &st= seconds on.
+    async gallery(p) {
+      const o = await import('./outside/outside.js');
+      o.goOutside();
+      for (let i = 0; i < 30; i++) { step(0.1); await new Promise(r => setTimeout(r, 20)); }
+      const m = await import('./outside/gallery.js');
+      m.galleryApi.start();
+      for (let i = 0; i < 12; i++) { step(0.1); await new Promise(r => setTimeout(r, 20)); }
+      const G = m.galleryApi.game;
+      for (let i = 0; i < Number(p.get('throws') || 0); i++) { m.galleryApi.throwAt({ x: G.wreath.x + (i % 3) * 14, y: G.wreath.y }); step(0.7); }
+      step(Number(p.get('st') || 2));
+    },
     async piano(p) {
       const m = await import('./room/piano.js');
       const { openCloseup } = await import('./core/ui.js');
