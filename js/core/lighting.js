@@ -9,6 +9,7 @@ import { view, roomCam } from './camera.js';
 import { store } from './store.js';
 import { clamp } from './util.js';
 import { wrapNear } from './pano.js';
+import { sky } from './daylight.js';
 
 const RES = 0.5;            // soft light needs few pixels
 const lights = [];
@@ -70,7 +71,8 @@ function draw(t, dt) {
   ctx.globalAlpha = 1;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   if (S.mode === 'outside') return;
-  const target = store.lamps ? 0.16 : 0.42;
+  // Brighter by day (daylight.js), cosier at night.
+  const target = (store.lamps ? 0.16 : 0.42) * (1 - 0.75 * sky.L);
   dark += (target - dark) * clamp(dt * 3, 0, 1);
   if (S.roomFade != null) ctx.globalAlpha = S.roomFade;
   ctx.fillStyle = `rgba(18,14,44,${dark.toFixed(3)})`;

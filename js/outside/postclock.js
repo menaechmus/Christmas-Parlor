@@ -1,7 +1,9 @@
 // A little lighted street clock by the stone bridge: a fluted cast-iron post
 // with a holly sprig and a red bow, and a round, glowing dial under a cap of
-// snow that keeps the real time (to the second). Tap it to hear it chime.
-// It shows at the lower left of window R from inside.
+// snow that keeps the game's time (to the second). Tap it to hear it chime;
+// out in the yard that also opens "What time is it?", to set the time of day
+// (the sky, the sun and moon and every clock follow) or go back to the real
+// time. It shows at the lower left of window R from inside.
 
 import { el, g, f1 } from '../core/util.js';
 import { S } from '../core/scene.js';
@@ -9,8 +11,10 @@ import { onFrame, still, time, tween } from '../core/loop.js';
 import { nearView, yardCam } from '../core/camera.js';
 import { hit } from '../core/input.js';
 import { playBell } from '../core/sound.js';
-import { toast } from '../core/ui.js';
-import { clockNow } from '../core/clock.js';
+import { toast, openCloseup, choiceRow, button } from '../core/ui.js';
+import { clockNow, realNow, setTimeOfDay, resetTime, timeChanged, onTimeChange } from '../core/clock.js';
+import { sunTimes, clockText } from '../core/daylight.js';
+import { ICON } from '../core/icons.js';
 
 export const POSTCLOCK = { x: 950, y: 598, face: -78, r: 10.5 };
 let hands = {}, glow, lastSec = -1, chimes = 0;
@@ -81,8 +85,9 @@ export function init() {
     <path d="M-5.2 ${fy - r - 2.2}q5.2 -2.6 10.4 0" stroke="#f4f8ff" stroke-width="1.6" fill="none" stroke-linecap="round"/>`;
   hands = { h: root.querySelector('.pc-h'), m: root.querySelector('.pc-m'), s: root.querySelector('.pc-s') };
   glow = root.querySelector('.pc-glow');
-  hit(root, { label: 'The bridge clock: what time is it?', size: 30, tap: chime });
+  hit(root, { label: 'The bridge clock: what time is it?', size: 30, tap: () => { chime(); if (S.mode === 'outside') openCloseup(timeCloseup); } });
   setHands(clockNow());
+  onTimeChange(() => { setHands(clockNow()); syncPanel(); });
   onFrame(update, 45);
 }
 
@@ -121,7 +126,54 @@ function chime() {
   tween(0.5, q => glow.setAttribute('opacity', (0.55 + 0.4 * Math.sin(q * Math.PI)).toFixed(3)));
 }
 
+// --- "What time is it?": setting the game's time of day ----------------------------------------------
+let panel = null;
+const hoursOf = d => d.getHours() + d.getMinutes() / 60;
+const timeCloseup = {
+  id: 'gametime',
+  title: 'What time is it?',
+  // The clock and the sky above it, so the sun or the moon can be seen moving
+  // (less of it on a tall, narrow screen, which would otherwise see past the
+  // bottom of the yard).
+  rect: () => (innerWidth < innerHeight ? { x: POSTCLOCK.x - 300, y: 250, w: 380, h: 400 } : { x: POSTCLOCK.x - 560, y: 250, w: 720, h: 400 }),
+  pad: 0.02,
+  panel(box) {
+    const { rise, set } = sunTimes(clockNow());
+    box.insertAdjacentHTML('beforeend', `<p class="status gt-now"></p>
+      <label class="gt-slider"><input type="range" min="0" max="1435" step="5" aria-label="Time of day">
+        <span class="gt-marks" aria-hidden="true"><span>12 am</span><span>6 am</span><span>12 pm</span><span>6 pm</span><span>12 am</span></span></label>`);
+    const range = box.querySelector('input');
+    range.addEventListener('input', () => setTimeOfDay(Number(range.value)));
+    const at = (h, label, icon, id) => ({ id, label, title: `${label}: ${clockText(h)}`, icon, h });
+    const quick = [at(rise, 'Dawn', ICON.sunrise, 'dawn'), at(12, 'Noon', ICON.noon, 'noon'), at(set, 'Dusk', ICON.sunset, 'dusk'), at(0, 'Midnight', ICON.moon, 'midnight')];
+    const tiles = choiceRow(box, '', quick, null, id => { const q = quick.find(x => x.id === id); setTimeOfDay(Math.round(q.h * 60)); });
+    const tools = document.createElement('div');
+    tools.className = 'tools';
+    box.appendChild(tools);
+    const back = button(tools, 'Back to real time', () => resetTime(), '', ICON.again);
+    panel = { box, range, back, tiles, quick };
+    syncPanel();
+    return () => { panel = null; };
+  },
+};
+
+function syncPanel() {
+  if (!panel) return;
+  const now = clockNow();
+  panel.range.value = String(Math.round((hoursOf(now) * 60) / 5) * 5 % 1440);
+  panel.box.querySelector('.gt-now').innerHTML = `<b>${clockText(hoursOf(now))}</b>` +
+    (timeChanged() ? `<small> · the real time is ${clockText(hoursOf(realNow()))}</small>` : '<small> · the real time</small>');
+  panel.back.disabled = !timeChanged();
+  // A quick tile shows pressed only while the time is (about) its time.
+  const m = hoursOf(now) * 60;
+  for (const q of panel.quick) {
+    const d = Math.abs(((m - q.h * 60) % 1440 + 2160) % 1440 - 720);
+    panel.tiles.querySelector(`[data-id="${q.id}"]`)?.setAttribute('aria-pressed', String(d < 3));
+  }
+}
+
 export const postclockApi = {
+  closeup: timeCloseup,
   hands: () => hands,
   angles: () => Object.fromEntries(Object.entries(hands).map(([k, n]) => [k, Number((n.getAttribute('transform') || '').match(/rotate\(([-\d.]+)/)?.[1] ?? NaN)])),
   chime, get chimes() { return chimes; },

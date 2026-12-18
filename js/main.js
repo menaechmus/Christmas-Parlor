@@ -174,7 +174,6 @@ window.__xmas = {
       openCloseup(m.calendarApi.closeup);
       step(1);
     },
-    // At the piano (&song= a carol to play, &st= seconds in).
     // The snowball gallery mid-game: &throws= snowballs at the wreath, &st= seconds on.
     async gallery(p) {
       const o = await import('./outside/outside.js');
@@ -187,6 +186,17 @@ window.__xmas = {
       for (let i = 0; i < Number(p.get('throws') || 0); i++) { m.galleryApi.throwAt({ x: G.wreath.x + (i % 3) * 14, y: G.wreath.y }); step(0.7); }
       step(Number(p.get('st') || 2));
     },
+    // "What time is it?" at the bridge clock (&tod= minutes after midnight to set).
+    async gametime(p) {
+      await this.outside();
+      const m = await import('./outside/postclock.js');
+      const { openCloseup } = await import('./core/ui.js');
+      const c = await import('./core/clock.js');
+      openCloseup(m.postclockApi.closeup);
+      if (p.get('tod') != null) c.setTimeOfDay(Number(p.get('tod')));
+      step(1);
+    },
+    // At the piano (&song= a carol to play, &st= seconds in).
     async piano(p) {
       const m = await import('./room/piano.js');
       const { openCloseup } = await import('./core/ui.js');

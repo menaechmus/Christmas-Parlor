@@ -12,7 +12,7 @@ import { hit, setLabel } from '../core/input.js';
 import { roomCam, nearView } from '../core/camera.js';
 import { S } from '../core/scene.js';
 import { play, playBell } from '../core/sound.js';
-import { clockNow } from '../core/clock.js';
+import { clockNow, onTimeChange } from '../core/clock.js';
 import { toast } from '../core/ui.js';
 import { part } from './room.js';
 
@@ -31,6 +31,8 @@ export function init() {
   drawGrandfather();
   drawCuckoo();
   let lastQuarter = quarterOf(clockNow());
+  // When the time is set at the bridge clock, no chiming for the quarters jumped over.
+  onTimeChange(() => { lastQuarter = quarterOf(clockNow()); });
   onFrame((t, dt) => {
     const now = clockNow();
     const q = quarterOf(now);

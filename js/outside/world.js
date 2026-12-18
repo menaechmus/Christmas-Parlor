@@ -9,11 +9,13 @@
 // periodic (pnoise), waves fit a whole number of times into a period, and
 // scattered details are drawn at each of their copies (copies()).
 
-import { el, g, makeRng, noise1, smoothPath, f1, clamp } from '../core/util.js';
+import { el, g, makeRng, noise1, smoothPath, f1, clamp, mix } from '../core/util.js';
 import { onFrame, still, reducedMotion, time } from '../core/loop.js';
 import { S } from '../core/scene.js';
 import { wrap } from '../core/pano.js';
 import { nearView, yardCam } from '../core/camera.js';
+import { clockNow, onTimeChange } from '../core/clock.js';
+import { sky, refreshSky, onPath } from '../core/daylight.js';
 
 const art = makeRng(1225);
 const ar = (a, b) => a + art() * (b - a);
@@ -37,7 +39,10 @@ export function pnoise(seed, cells) {
 // A sine that fits `cycles` times into a period.
 export const wave = (x, cycles) => Math.sin((x / PERIOD) * cycles * 2 * Math.PI);
 
-export const MOON = { x: 514, y: 312, r: 24 };   // clear of the window's wreath
+// The moon: where it is now (it crosses the sky by night, daylight.js); it
+// was drawn at HOME, and the creek's shimmer under it too.
+export const MOON = { x: 514, y: 312, r: 24, up: true };
+const HOME = { x: 514, y: 312 };
 export const GROUND_Y = 540;          // where the yard's snow meets the creek bank
 export const HILL = { x0: 1240, crest: 1800, x1: 2560 };
 
@@ -57,7 +62,8 @@ export function hillY(x) {
 
 const flames = [];   // lamps that flicker: { glow, pool, reflection, base, seed, gas }
 const clouds = [];
-let halo, moonGroup, shimmer;
+let halo, moonWrap, moonGroup, shimmer, dayRect, duskRect, starsG, sunWrap, sunDisc, sunGlow, lastMinute = -1;
+const glowStops = [], cloudStops = [];   // the lamp-glow gradients' stops, faded by day; the clouds', whitened
 
 export function buildWorld(svg) {
   const defs = el('defs', {}, svg);
@@ -92,7 +98,20 @@ export function buildWorld(svg) {
     </linearGradient>
     <linearGradient id="w-foot" x1="0" y1="330" x2="0" y2="405" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#3f4b78"/><stop offset="1" stop-color="#46537f"/>
-    </linearGradient>`;
+    </linearGradient>
+    <linearGradient id="w-day" x1="0" y1="-500" x2="0" y2="440" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#355f9c"/><stop offset=".6" stop-color="#6a94c8"/><stop offset="1" stop-color="#b4c8e2"/>
+    </linearGradient>
+    <linearGradient id="w-dusk" x1="0" y1="200" x2="0" y2="440" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f29a6e" stop-opacity="0"/><stop offset=".55" stop-color="#f0a07c" stop-opacity=".55"/><stop offset="1" stop-color="#ffd09a" stop-opacity=".9"/>
+    </linearGradient>
+    <radialGradient id="w-sunglow"><stop offset="0" stop-color="#fff6d6" stop-opacity=".95"/>
+      <stop offset=".18" stop-color="#ffe7a8" stop-opacity=".45"/><stop offset="1" stop-color="#ffd890" stop-opacity="0"/></radialGradient>`;
+  for (const id of ['w-lamp', 'w-gas', 'w-pool']) {
+    for (const st of defs.querySelectorAll(`#${id} stop`)) glowStops.push({ st, base: Number(st.getAttribute('stop-opacity') ?? 1) });
+  }
+  // The clouds turn from night's grey-blue to white by day.
+  for (const st of defs.querySelectorAll('#w-cloud stop')) cloudStops.push({ st, color: st.getAttribute('stop-color'), base: Number(st.getAttribute('stop-opacity') ?? 1) });
 
   const W = {};
   for (const name of ['sky', 'far', 'mid', 'creek', 'yard', 'bridge', 'sled', 'house', 'snowman', 'play', 'front']) {
@@ -121,12 +140,18 @@ export function buildWorld(svg) {
   }
 
   onFrame(update, 20);
+  applySky();
+  onTimeChange(applySky);
   return W;
 }
 
 // --- sky -----------------------------------------------------------------------
 function drawSky(layer) {
   el('rect', { x: X0 - 300, y: -900, width: X1 - X0 + 600, height: 1500, fill: 'url(#w-sky)' }, layer);
+  // By day a blue sky over the night one; at dawn and dusk a glow low down.
+  dayRect = el('rect', { x: X0 - 300, y: -900, width: X1 - X0 + 600, height: 1500, fill: 'url(#w-day)', opacity: 0 }, layer);
+  duskRect = el('rect', { x: X0 - 300, y: 150, width: X1 - X0 + 600, height: 300, fill: 'url(#w-dusk)', opacity: 0 }, layer);
+  starsG = g(layer, { class: 'stars' });
   let dim = '', bright = '';
   for (let i = 0; i < 420; i++) {
     const x = ar(-1800, 3800), y = ar(-700, 400);
@@ -137,24 +162,30 @@ function drawSky(layer) {
       if (r > 1.4) bright += dot; else dim += dot;
     }
   }
-  el('path', { d: dim, fill: '#cfd8ff', opacity: 0.75 }, layer);
+  el('path', { d: dim, fill: '#cfd8ff', opacity: 0.75 }, starsG);
   // The brighter stars twinkle (by CSS, in three groups out of step).
   for (let k = 0; k < 3; k++) {
     const parts = bright.split('z').filter((_, i) => i % 3 === k).join('z') + 'z';
-    el('path', { d: parts, fill: '#fff8e8', class: `twinkle t${k}` }, layer);
+    el('path', { d: parts, fill: '#fff8e8', class: `twinkle t${k}` }, starsG);
   }
   // A few with a cross of light.
   for (const [x0, y] of [[420, 230], [1320, 236], [860, 120], [1530, 300], [140, 160], [1960, 200], [-200, 260], [2400, 140], [3300, 180], [-1500, 210]]) for (const x of copies(x0)) {
-    g(layer, { transform: `translate(${x} ${y})`, class: 'twinkle t1' },
+    g(starsG, { transform: `translate(${x} ${y})`, class: 'twinkle t1' },
       `<path d="M0 -7L1 -1L7 0L1 1L0 7L-1 1L-7 0L-1 -1Z" fill="#fffbe8"/><circle r="1.6" fill="#fff"/>`);
   }
   halo = el('circle', { cx: MOON.x, cy: MOON.y, r: 210, fill: 'url(#w-halo)' }, layer);
-  moonGroup = g(layer, {}, `
-    <circle cx="${MOON.x}" cy="${MOON.y}" r="${MOON.r}" fill="url(#w-moon)"/>
+  moonWrap = g(layer, { transform: `translate(${MOON.x} ${MOON.y})` });
+  moonGroup = g(moonWrap, {}, `
+    <circle r="${MOON.r}" fill="url(#w-moon)"/>
     <g fill="#cfc7a6" opacity=".55">
-      <circle cx="${MOON.x - 9}" cy="${MOON.y - 6}" r="6"/><circle cx="${MOON.x + 8}" cy="${MOON.y + 8}" r="4.5"/>
-      <circle cx="${MOON.x + 11}" cy="${MOON.y - 10}" r="3"/><circle cx="${MOON.x - 4}" cy="${MOON.y + 13}" r="2.5"/>
+      <circle cx="-9" cy="-6" r="6"/><circle cx="8" cy="8" r="4.5"/>
+      <circle cx="11" cy="-10" r="3"/><circle cx="-4" cy="13" r="2.5"/>
     </g>`);
+  // The sun, by day, low across the winter sky.
+  sunWrap = g(layer, { class: 'sun', display: 'none' });
+  sunGlow = el('circle', { r: 150, fill: 'url(#w-sunglow)' }, sunWrap);
+  el('circle', { r: 34, fill: '#fff1b8', opacity: 0.35 }, sunWrap);
+  sunDisc = el('circle', { r: 23, fill: '#ffe9a0', stroke: '#ffd97a', 'stroke-width': 2 }, sunWrap);
   const cl = g(layer);
   for (let i = 0; i < 5; i++) {
     const c = g(cl);
@@ -679,7 +710,48 @@ function seen(x, margin) {
   return nearView(x, margin);
 }
 
+// --- day and night ----------------------------------------------------------------------------------
+// Once a minute (and at once when the time is set at the bridge clock): the
+// sky, the sun and the moon, the stars, the lamps' glow, and the daylight on
+// the whole outdoor picture (which the parlor's windows show too).
+export function applySky() {
+  const st = refreshSky(clockNow());
+  const L = st.L, tw = st.twilight;
+  dayRect.setAttribute('opacity', L.toFixed(3));
+  duskRect.setAttribute('opacity', (tw * 0.85).toFixed(3));
+  starsG.setAttribute('opacity', Math.max(0, 1 - L * 1.7).toFixed(3));
+  starsG.setAttribute('display', L > 0.6 ? 'none' : 'inline');
+  for (const { st: stop, color, base } of cloudStops) {
+    stop.setAttribute('stop-color', mix(color, '#f4f7fd', L));
+    stop.setAttribute('stop-opacity', (base * (1 + 0.25 * L)).toFixed(3));
+  }
+  // The sun, warmer low down.
+  if (st.sun.up) {
+    const p = onPath(st.sun.p), alt = Math.max(0, Math.sin(Math.PI * Math.min(1, Math.max(0, st.sun.p))));
+    sunWrap.setAttribute('display', 'inline');
+    sunWrap.setAttribute('transform', `translate(${f1(p.x)} ${f1(p.y)})`);
+    sunDisc.setAttribute('fill', alt < 0.3 ? '#ffb85a' : '#ffe9a0');
+    sunGlow.setAttribute('opacity', (0.45 + 0.35 * Math.min(1, alt * 2)).toFixed(2));
+  } else sunWrap.setAttribute('display', 'none');
+  // The moon (and its shimmer on the creek), while it is up.
+  const m = onPath(st.moon.p);
+  Object.assign(MOON, { x: m.x, y: m.y, up: st.moon.up });
+  moonWrap.setAttribute('transform', `translate(${f1(m.x)} ${f1(m.y)})`);
+  moonWrap.setAttribute('display', st.moon.up ? 'inline' : 'none');
+  halo.setAttribute('cx', f1(m.x)); halo.setAttribute('cy', f1(m.y));
+  halo.setAttribute('display', st.moon.up && L < 0.5 ? 'inline' : 'none');
+  shimmer.setAttribute('display', st.moon.up && L < 0.4 ? 'inline' : 'none');
+  // Lamps and lanterns fade by day.
+  const k = 1 - 0.85 * L;
+  for (const { st: stop, base } of glowStops) stop.setAttribute('stop-opacity', (base * k).toFixed(3));
+  // Daylight on everything outdoors: brighter and a touch less blue, warm at dawn and dusk.
+  S.worldSvg.style.filter = L < 0.01 && tw < 0.05 ? '' : `brightness(${(1 + 0.24 * L).toFixed(3)}) saturate(${(1 - 0.1 * L).toFixed(3)}) sepia(${(0.2 * tw).toFixed(3)})`;
+  lastMinute = Math.floor(clockNow().getTime() / 60000);
+}
+
 function update(t, dt) {
+  // The sky moves on once a minute.
+  if (Math.floor(clockNow().getTime() / 60000) !== lastMinute) applySky();
   if (still) t = 10;
   // A third of the frame rate is plenty for a gas flicker, and spares redrawing;
   // and only the lamps that can be seen.
@@ -714,7 +786,7 @@ function update(t, dt) {
   if (!seen(MOON.x, 260)) return;
   halo.setAttribute('opacity', (1 - cover * 0.65).toFixed(3));
   moonGroup.setAttribute('opacity', (1 - cover * 0.35).toFixed(3));
-  shimmer.setAttribute('transform', `translate(${(Math.sin(t * 1.3) * 2).toFixed(2)} 0)`);
+  shimmer.setAttribute('transform', `translate(${(MOON.x - HOME.x + Math.sin(t * 1.3) * 2).toFixed(2)} 0)`);
   shimmer.setAttribute('opacity', ((0.75 + 0.25 * Math.sin(t * 2.3)) * (1 - cover * 0.7)).toFixed(3));
 }
 
