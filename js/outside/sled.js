@@ -59,6 +59,12 @@ const VIEW = 210, FADE = 35, NEAR = 0.6;
 // Sounds: the runners' hiss (level and pitch rise with speed), deep snow, landings.
 const HISS = { gain: RUNNER.gain, low: 900, high: 2600, deep: 0.5 };
 const CRUNCH_GAIN = 0.35, LAND_GAIN = 0.7;
+// Snow thrown up in a hard turn: only this fast (m/s) and this hard over (0..1), about `rate` times a
+// second, `n` puffs of `size` that last `life` seconds, flung to the outside of the turn.
+const SPRAY = { speed: 9, steer: 0.7, rate: 6, n: 2, size: 0.7, life: 0.35 };
+// The canvases' sharpness: if a run draws slower than `minFps` (over `window` seconds), they step
+// down one of these pixel ratios (never back up during a visit).
+const ADAPT = { steps: [2, 1.5, 1.25, 1], minFps: 45, window: 1.5 };
 
 // --- state ------------------------------------------------------------------------------------------------
 let root = null, els = {};
@@ -69,13 +75,15 @@ let C = null, me = null, run = null, rider = null;
 let countT = 0, lastCount = -1, hintT = 0;
 const keys = { left: false, right: false, down: false };
 let finger = null;
-const fx = [], flakes = [];
+const fx = [], flakes = [], puffs = [];
 const cam = { f: 800, H: 3.4, HOR: 270, W: 1600, s: 1, dpr: 1, back: 7.5, x: 0, y: 3.4, z: -7.5, phi: 0, sp: 0, cp: 1 };
 let ctxFar = null, ctxNear = null, snowGrad = null;
 let lastMinute = -1, night = 1, skyT = '';
 let hiss = null;
 const hudCache = {};
 let drawn = [];                        // what was drawn last frame, in order (for the driver)
+let dprCap = 2;                        // the sharpest the canvases may be this visit
+const frames = { t0: 0, n: 0, last: 0 };
 
 export function init() {
   yardAction('sled', () => start());
@@ -146,9 +154,24 @@ function rasterize(spec) {
       mips.push({ c, px: scale });
       src = c; sw = Math.round(sw / 2); sh = Math.round(sh / 2); scale /= 2;
     }
-    return { box: spec.box, mips, glows: spec.glows || [] };
+    return { box: spec.box, mips, glow: spec.glows?.length ? bakeGlows(spec.glows) : null };
   });
 }
+
+// All of a picture's lights' glows in one soft bitmap, drawn at night with one image.
+function bakeGlows(glows) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, r = 0;
+  for (const [gx, gy, gr] of glows) { x0 = Math.min(x0, gx - gr); y0 = Math.min(y0, gy - gr); x1 = Math.max(x1, gx + gr); y1 = Math.max(y1, gy + gr); r = Math.max(r, gr); }
+  const w = x1 - x0, h = y1 - y0, px = Math.min(0.35, 512 / Math.max(w, h));
+  const c = document.createElement('canvas');
+  c.width = Math.max(2, Math.round(w * px)); c.height = Math.max(2, Math.round(h * px));
+  const g = c.getContext('2d');
+  g.globalCompositeOperation = 'lighter';
+  for (const [gx, gy, gr, col] of glows) g.drawImage(glowFor(col), (gx - gr - x0) * px, (gy - gr - y0) * px, gr * 2 * px, gr * 2 * px);
+  return { c, box: [x0, y0, w, h], r };
+}
+// How strongly to draw a glow of radius r (cm) at scale k: big glows close up are toned down.
+const glowAlpha = (r, k) => night * 0.8 * Math.min(1, 260 / (2 * r * k));
 
 function glowFor(color) {
   if (GLOW[color]) return GLOW[color];
@@ -323,6 +346,7 @@ export function start() {
   stopThrowing();
   if (!root) build();
   loadArt();
+  dprCap = ADAPT.steps[0];
   busy = true;
   $('fade').classList.add('on');
   after(0.4, () => {
@@ -358,6 +382,7 @@ export function exit() {
     finger = null;
     run = null;
     for (const p of fx.splice(0)) p.node.remove();
+    puffs.length = 0;
     after(0.05, () => { $('fade').classList.remove('on'); busy = false; });
     play('swoosh', { gain: 0.35 });
   });
@@ -377,6 +402,7 @@ function setCourse(ck, rk) {
   };
   run = null;
   for (const p of fx.splice(0)) p.node.remove();
+  puffs.length = 0;
   buildRider();
   placeCam(0, true);
 }
@@ -647,6 +673,7 @@ function update(t, dt) {
   placeCam(dt);
   render(t, dt);
   stepFx(dt);
+  watchFrames();
   syncHud();
   syncHiss();
   const minute = Math.floor(clockNow().getTime() / 60000);
@@ -767,7 +794,7 @@ function stepSled(dt, t) {
     else if (k.trail.length && k.trail[k.trail.length - 1]) k.trail.push(null);
     while (k.trail.length > 70) k.trail.shift();
   }
-  if (!k.air && k.v > 7 && Math.abs(k.steer) > 0.5 && Math.random() < dt * 20) puffAtSled(1, 0.6);
+  if (!k.air && k.v > SPRAY.speed && Math.abs(k.steer) > SPRAY.steer && Math.random() < dt * SPRAY.rate) puffAtSled(SPRAY.n, SPRAY.size, { dir: -Math.sign(k.steer), life: SPRAY.life });
 }
 
 function checkGates(pz, px) {
@@ -888,9 +915,9 @@ function checkGifts() {
   }
 }
 
-function puffAtSled(n, size) {
+function puffAtSled(n, size, opts) {
   const p = proj(me.x, me.y, me.z);
-  if (p) puff(p[0], p[1], n, p[2] * 100 * size * 0.35);
+  if (p) puff(p[0], p[1], n, p[2] * size * 1.2, opts);
 }
 
 // Animals crossing, birds flying off, owls blinking, gates' poles springing back.
@@ -949,12 +976,30 @@ function stepAnimal(a, dt) {
   if (Math.abs(a.x - C.cx(a.z)) > C.w(a.z) / 2 + 16 && Math.sign(a.x - C.cx(a.z)) === dir) a.state = 'gone';
 }
 
+// Watches how fast a run is really drawn (wall-clock time between frames, so the driver's quick steps
+// never count as slow), and makes the canvases less sharp if it can't keep up.
+function watchFrames() {
+  const now = performance.now();
+  if (mode !== 'run') { frames.t0 = 0; return; }
+  if (!frames.t0 || now - frames.last > 250) { frames.t0 = frames.last = now; frames.n = 0; return; }
+  frames.n++;
+  frames.last = now;
+  const span = (now - frames.t0) / 1000;
+  if (span < ADAPT.window) return;
+  const fps = frames.n / span;
+  frames.t0 = now; frames.n = 0;
+  if (fps < ADAPT.minFps && cam.dpr > 1) {
+    dprCap = ADAPT.steps.find(d => d < cam.dpr - 0.01) ?? 1;
+    layout();
+  }
+}
+
 // --- the camera --------------------------------------------------------------------------------------------------------
 function layout() {
   const s = view.h / 900;
   cam.s = s;
   cam.W = view.w / s;
-  cam.dpr = Math.min(2, devicePixelRatio || 1);
+  cam.dpr = Math.min(dprCap, devicePixelRatio || 1);
   const narrow = cam.W < 800;
   cam.back = narrow ? 9 : 7.5;
   const hw = narrow ? 4.6 : 7;
@@ -1071,11 +1116,12 @@ function render(t, dt) {
     const alpha = clamp((VIEW - (it.z - cam.z)) / FADE, 0, 1);
     if (alpha <= 0) continue;
     ctx.globalAlpha = alpha;
-    drawItem(ctx, it, d, t);
+    const shown = drawItem(ctx, it, d, t);
     ctx.globalAlpha = 1;
-    drawn.push({ type: it.type, art: it.art || it.kind, d, near: ctx === N });
+    if (shown) drawn.push({ type: it.type, art: it.art || it.kind, d, near: ctx === N, x: it.x, z: it.z });
   }
   drawSled(t);
+  drawPuffs(N, dt);
   drawSnow(N, dt);
 }
 
@@ -1158,23 +1204,20 @@ function drawItem(ctx, it, d, t) {
       if (it.cheer && !reducedMotion) y = Math.abs(Math.sin(t * 5 + it.phase)) * 0.12;
       if (it.pole) rot = it.bend;
       if (it.shake) { rot = Math.sin(t * 40) * 0.05 * it.shake; it.shake = Math.max(0, it.shake - 0.03); }
-      billboard(ctx, it.art, it.x, y, it.z, it.s || 1, rot);
-      break;
+      return billboard(ctx, it.art, it.x, y, it.z, it.s || 1, rot);
     }
     case 'animal': {
       const dir = -it.from;
       let art;
       if (it.kind === 'hare') art = it.state === 'sit' || it.state === 'wait' || !it.air ? 'hare-sit' : 'hare-hop';
       else art = `${it.kind}${it.state === 'wait' ? 0 : Math.floor(it.phase) % 4}`;
-      billboard(ctx, art, it.x, it.y || 0, it.z, 1, 0, dir < 0);
-      break;
+      return billboard(ctx, art, it.x, it.y || 0, it.z, 1, 0, dir < 0);
     }
     case 'bird': {
       const art = it.state === 'perch' ? 'cardinal-perch' : Math.floor(it.flap) % 2 ? 'cardinal-up' : 'cardinal-down';
-      billboard(ctx, art, it.x, it.y, it.z, 1, 0, it.dir < 0);
-      break;
+      return billboard(ctx, art, it.x, it.y, it.z, 1, 0, it.dir < 0);
     }
-    case 'owl': billboard(ctx, it.blinkT < 0 ? 'owl1' : 'owl0', it.x, it.y, it.z, 1, 0); break;
+    case 'owl': return billboard(ctx, it.blinkT < 0 ? 'owl1' : 'owl0', it.x, it.y, it.z, 1, 0);
     case 'box': drawBox(ctx, it); break;
     case 'gift': drawGift(ctx, it); break;
     case 'ramp': drawRamp(ctx, it); break;
@@ -1182,33 +1225,40 @@ function drawItem(ctx, it, d, t) {
     case 'banner': drawBanner(ctx, it, t); break;
     case 'garland': drawGarland(ctx, it, t); break;
   }
+  return true;
 }
 
 // A picture standing upright, facing you, its foot at x, y, z.
+// Returns false if it was not drawn (off the side of the screen, or too small to see).
 function billboard(ctx, key, x, y, z, s = 1, rot = 0, flip = false) {
   const a = ART[key];
-  if (!a) return;
+  if (!a) return false;
   const p = proj(x, y, z);
-  if (!p) return;
+  if (!p) return false;
   const k = p[2] * s;
+  const [x0, y0, w, h] = a.box;
+  if (h * k * cam.s < 3) return false;
+  const left = flip ? p[0] - (x0 + w) * k : p[0] + x0 * k, pad = rot ? h * k * 0.3 : 0;
+  if (left + w * k < -pad || left > cam.W + pad) return false;
   const need = k * cam.s * cam.dpr;
   let m = a.mips[0];
   for (const q of a.mips) { if (q.px >= need) m = q; else break; }
-  const [x0, y0, w, h] = a.box;
   ctx.save();
   ctx.translate(p[0], p[1]);
   if (rot) ctx.rotate(rot);
   if (flip) ctx.scale(-1, 1);
   ctx.drawImage(m.c, x0 * k, y0 * k, w * k, h * k);
-  if (night > 0.05 && a.glows.length) {
+  if (night > 0.05 && a.glow) {
+    const [gx, gy, gw, gh] = a.glow.box;
     ctx.globalCompositeOperation = 'lighter';
     const alpha = ctx.globalAlpha;
-    ctx.globalAlpha = alpha * night * 0.8;
-    for (const [gx, gy, gr, col] of a.glows) ctx.drawImage(glowFor(col), (gx - gr) * k, (gy - gr) * k, gr * 2 * k, gr * 2 * k);
+    ctx.globalAlpha = alpha * glowAlpha(a.glow.r, k);
+    ctx.drawImage(a.glow.c, gx * k, gy * k, gw * k, gh * k);
     ctx.globalAlpha = alpha;
     ctx.globalCompositeOperation = 'source-over';
   }
   ctx.restore();
+  return true;
 }
 
 // A box in true perspective: the faces turned towards you, then the top.
@@ -1324,11 +1374,12 @@ function drawHouse(ctx, it) {
       // Art centimetres → screen: x along the wall, y up it (art y is down).
       ctx.transform((u[0] - o[0]) / 100, (u[1] - o[1]) / 100, -(v[0] - o[0]) / 100, -(v[1] - o[1]) / 100, o[0], o[1]);
       ctx.drawImage(m.c, x0, y0, bw, bh);
-      if (night > 0.05) {
+      if (night > 0.05 && a.glow) {
+        const [gx, gy, gw, gh] = a.glow.box;
         ctx.globalCompositeOperation = 'lighter';
         const al = ctx.globalAlpha;
-        ctx.globalAlpha = al * night * 0.8;
-        for (const [gx, gy, gr, col] of a.glows) ctx.drawImage(glowFor(col), gx - gr, gy - gr, gr * 2, gr * 2);
+        ctx.globalAlpha = al * glowAlpha(a.glow.r, o[2]);
+        ctx.drawImage(a.glow.c, gx, gy, gw, gh);
         ctx.globalAlpha = al;
         ctx.globalCompositeOperation = 'source-over';
       }
@@ -1536,12 +1587,30 @@ function onUp(e) {
 }
 
 // --- effects: puffs of snow, sparkles and words ----------------------------------------------------------------------------
-function puff(X, Y, n, k) {
-  for (let i = 0; i < n && fx.length < 140; i++) {
-    const node = el('circle', { r: f1((2 + Math.random() * 3) * k), fill: '#f4f8ff' }, els.fx);
-    const a = Math.PI * (1 + Math.random()), sp = (30 + Math.random() * 70) * k;
-    fx.push({ node, x: X + (Math.random() - 0.5) * 30 * k, y: Y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.8, g: 140 * k, life: 0.5 + Math.random() * 0.35, max: 0.85 });
+// Puffs of snow (screen units; k: their scale there), drawn on the front canvas. opts.dir flings them
+// to one side (-1 left, 1 right), opts.life sets how long they last.
+function puff(X, Y, n, k, opts = {}) {
+  for (let i = 0; i < n && puffs.length < 120; i++) {
+    const a = opts.dir ? (opts.dir > 0 ? -0.35 : Math.PI + 0.35) + (Math.random() - 0.5) * 0.8 : Math.PI * (1 + Math.random());
+    const sp = (30 + Math.random() * 70) * k, life = opts.life ?? 0.5 + Math.random() * 0.35;
+    puffs.push({ x: X + (Math.random() - 0.5) * 20 * k, y: Y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.8, g: 140 * k, r: (2 + Math.random() * 3) * k, life, max: life });
   }
+}
+function drawPuffs(ctx, dt) {
+  if (!puffs.length) return;
+  ctx.fillStyle = '#f4f8ff';
+  for (let i = puffs.length - 1; i >= 0; i--) {
+    const p = puffs[i];
+    p.life -= dt;
+    if (p.life <= 0) { puffs.splice(i, 1); continue; }
+    p.vy += p.g * dt;
+    p.x += p.vx * dt; p.y += p.vy * dt;
+    ctx.globalAlpha = Math.min(1, (p.life / p.max) * 1.4);
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
 }
 function sparkle(X, Y, k) {
   for (let i = 0; i < 12 && fx.length < 140; i++) {
@@ -1639,6 +1708,7 @@ export const sledApi = {
   get open() { return open; }, get busy() { return busy; }, get mode() { return mode; },
   get me() { return me; }, get run() { return run; }, get course() { return C; }, get cam() { return cam; },
   get courseKey() { return courseKey; }, get riderKey() { return riderKey; }, get drawn() { return drawn; },
+  get puffs() { return puffs; }, get dprLevel() { return cam.dpr; },
   ready: () => loadArt(),
   // Puts the sled at z down the run, off the middle by x, heading straight down at speed v.
   place(z, x = 0, v) { me.z = z; me.x = C.cx(z) + x; me.psi = me.th = C.ang(z); if (v != null) me.v = v; me.trail = []; placeCam(0, true); },

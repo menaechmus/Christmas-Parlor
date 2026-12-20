@@ -62,6 +62,7 @@ export function buildCourse(key) {
   const D = COURSES[key];
   const r = makeRng(D.seed);
   const rr = (a, b) => a + r() * (b - a);
+  const rf = makeRng(D.seed + 99), fr = (a, b) => a + rf() * (b - a);   // the far forest's own
   const n = D.x.length, zEnd = D.z0 + D.seg * (n - 1);
   const cr = (p0, p1, p2, p3, t) => 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t);
   const rawX = z => {
@@ -218,10 +219,11 @@ export function buildCourse(key) {
       else if (kind === 'bare') put({ type: 'sprite', art: `bare-${['oak', 'maple', 'birch'][Math.floor(r() * 3)]}`, z, x, s: rr(0.8, 1.1) }, 'bare');
       else put({ type: 'sprite', art: `shrub-${['boxwood', 'holly', 'dogwood', 'winterberry'][Math.floor(r() * 4)]}`, z, x, s: rr(0.8, 1.2) }, 'shrub');
     }
-    for (let z = -40; z < zEnd; z += rr(6, 12)) {
-      const x = edgeX(z, side, rr(12, 32));
+    // (From its own seed, so thinning it leaves the edge trees where they were.)
+    for (let z = -40; z < zEnd; z += fr(11, 18)) {
+      const x = edgeX(z, side, fr(14, 34));
       if (!isClear(z, x, 2)) continue;
-      put({ type: 'sprite', art: r() < 0.82 ? `pine${Math.floor(r() * 3)}` : `bare-${['oak', 'maple'][Math.floor(r() * 2)]}`, z, x, s: rr(0.9, 1.4), far: true }, null);
+      put({ type: 'sprite', art: rf() < 0.82 ? `pine${Math.floor(rf() * 3)}` : `bare-${['oak', 'maple'][Math.floor(rf() * 2)]}`, z, x, s: fr(0.9, 1.4), far: true }, null);
     }
   }
   C.items.sort((a, b) => a.z - b.z);
