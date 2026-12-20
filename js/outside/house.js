@@ -5,20 +5,21 @@
 // that twinkle with the tree's lights inside (the mode and colours chosen at
 // the tree: room/lights.js). Through the windows, the parlor: its striped
 // wallpaper, red curtains and wreaths, the tree in the right-hand window and
-// a candle in the left. A path is shoveled from the steps across the yard to
+// a candle in the left. They go dim when the parlor's lamps are turned off
+// (the lamp button), all but the tree's lights and the candle. A path is shoveled from the steps across the yard to
 // the bridge path. Tap the door to go back in.
 //
 // It is drawn in a simple oblique view, like the barn and the church: the
 // front wall square on, the right-hand gable end going back up and to the
 // right. Seen only from the yard (no window looks out on it).
 
-import { g, f1, makeRng, noise1, clamp, smoothPath } from '../core/util.js';
+import { g, f1, makeRng, noise1, clamp, smoothPath, setAttr } from '../core/util.js';
 import { S } from '../core/scene.js';
 import { onFrame, still, reducedMotion, time } from '../core/loop.js';
 import { yardCam } from '../core/camera.js';
 import { hit } from '../core/input.js';
 import { store } from '../core/store.js';
-import { level, SCHEMES } from '../room/lights.js';
+import { level, SCHEMES, lightsPower } from '../room/lights.js';
 import { goInside } from './outside.js';
 import { plantIn } from './scenery.js';
 
@@ -57,6 +58,11 @@ const ar = (a, b) => a + art() * (b - a);
 export const bulbs = [];      // { lit, index, seed, level }
 const flames = [];            // the lanterns and the candle: { glow, flame, r, seed, cx, cy }
 let house = null, front = null, door = null, lastKey = '';
+// The parlor seen through the glass goes dim with the lamps off: a tint over
+// every view in, and a glow round the tree in the window.
+const DARK = '#120e2c';
+const darks = [];
+let dark = -1, treeGlow = null, lampGlow = null;
 
 export function init() {
   if (!S.world.house || !S.worldSvg) return;
@@ -118,12 +124,14 @@ function sideWall() {
     <rect x="0" y="-234" width="${W}" height="6" fill="#3e2a1e"/>
     <path d="M0 34V-230L55 -370L${W} -230V34Z" fill="#141a38" opacity=".3"/>
     <rect x="48" y="-304" width="14" height="20" fill="url(#cabin-room)"/>
+    <rect class="house-dark" x="48" y="-304" width="14" height="20" fill="${DARK}" opacity="0"/>
     <path d="M55 -304v20M48 -294h14" stroke="#4a2e1c" stroke-width="1.6"/>
     <rect x="48" y="-304" width="14" height="20" fill="none" stroke="#3e2a1e" stroke-width="2.6"/>
     <rect x="17.6" y="-182" width="16.5" height="107" fill="url(#cabin-room)"/>
     <path d="M18 -182h4l-1 60l1 47h-4zM33.7 -182h-4l1 60l-1 47h4z" fill="#a3202e"/>
     <ellipse cx="25.8" cy="-150" rx="4.6" ry="10" fill="none" stroke="#245b30" stroke-width="3.4"/>
     <path d="M25.8 -182v22M23.6 -139l2.2 -2l2.2 2l-1 4l-1.2 -2l-1.2 2z" stroke="#b3202a" stroke-width="1" fill="#c4202e"/>
+    <rect class="house-dark" x="17.6" y="-182" width="16.5" height="107" fill="${DARK}" opacity="0"/>
     <path d="M25.8 -182v107M17.6 -146h16.5M17.6 -110h16.5" stroke="#4a2e1c" stroke-width="2"/>
     <rect x="17.6" y="-182" width="16.5" height="107" fill="none" stroke="#3e2a1e" stroke-width="3.6"/>
     <path d="M14 -74h24v4h-24z" fill="#4a2e1c"/><path d="M14 -74q12 -4 24 0v1h-24z" fill="${SNOW}"/>
@@ -246,11 +254,12 @@ function frontWindow(w) {
   let inside = `<rect x="${x0}" y="${top}" width="${wd}" height="${ht}" fill="url(#cabin-room)"/>
     <path d="${stripes}" fill="#b8c49a" opacity=".38"/>
     ${swag(x0, top + 4, cx, top + 6, 3.5, 4)}${swag(cx, top + 6, x1, top + 4, 3.5, 4)}`;
-  if (w.side === 'right') inside += windowTree(x1 - 36, sill, top);
+  let lit = '';
+  if (w.side === 'right') { const tree = windowTree(x1 - 36, sill, top); inside += tree.tree; lit = tree.lit; }
   else {
     // A lamp glowing on a table, and a candle on the sill.
     const lx = x1 - 19;
-    inside += `<circle cx="${lx}" cy="${sill - 34}" r="22" fill="#fff4cc" opacity=".45"/>
+    inside += `<circle class="house-lamp" cx="${lx}" cy="${sill - 34}" r="22" fill="#fff4cc" opacity=".45"/>
       <path d="M${lx - 1} ${sill - 30}h2v12h-2zM${lx - 6} ${sill - 18}h12l-1 3h-10z" fill="#6a4426"/>
       <path d="M${lx - 8} ${sill - 30}h16l-4 -12h-8z" fill="#fff1c2" stroke="#d9a548" stroke-width="1"/>`;
   }
@@ -266,6 +275,8 @@ function frontWindow(w) {
   if (w.side === 'left') {
     inside += `<ellipse cx="${kx}" cy="${sill - 2}" rx="5" ry="1.6" fill="#c89a3c"/><rect x="${kx - 2}" y="${sill - 20}" width="4" height="18" rx="1" fill="#f4ecd8"/>`;
   }
+  // The dark over the whole room seen in it, then the tree's lights on top.
+  inside += `<rect class="house-dark" x="${x0}" y="${top}" width="${wd}" height="${ht}" fill="${DARK}" opacity="0"/>${lit}`;
   add(`<g class="house-window">${inside}</g>`);
   if (w.side === 'left') {
     const glow = add(`<circle cx="${kx}" cy="${sill - 25}" r="16" fill="url(#w-lamp)" opacity=".8"/>`);
@@ -298,8 +309,10 @@ function windowTree(cx, sill, top) {
   const spots = [[-10, 48], [10, 56], [-18, 70], [4, 66], [20, 80], [-6, 84], [-26, 90], [14, 96]];
   let lit = '';
   const out = spots.map(([dx, dy], i) => ({ x: cx + dx, y: top + dy, i }));
+  // Their glow lighting the dark room, when the lamps are off.
+  lit += `<circle class="house-treeglow" cx="${cx}" cy="${top + 68}" r="44" fill="url(#w-lamp)" opacity="0"/>`;
   for (const s of out) lit += `<g data-bulb="${900 + s.i}" opacity="0"><circle cx="${f1(s.x)}" cy="${f1(s.y)}" r="4" opacity=".35"/><circle cx="${f1(s.x)}" cy="${f1(s.y)}" r="1.5"/></g>`;
-  return tree + lit;
+  return { tree, lit };
 }
 
 // --- the door ----------------------------------------------------------------------------------------------------
@@ -311,6 +324,7 @@ function frontDoor() {
     <rect x="${x0}" y="${top}" width="${wd}" height="${FLOOR - top}" fill="#9a1f2b"/>
     <rect x="${x0 + 8}" y="${gt}" width="${wd - 16}" height="${gb - gt}" fill="url(#cabin-room)"/>
     ${swag(x0 + 8, gt + 3, x1 - 8, gt + 3, 3, 3.4)}
+    <rect class="house-dark" x="${x0 + 8}" y="${gt}" width="${wd - 16}" height="${gb - gt}" fill="${DARK}" opacity="0"/>
     <path d="M${cx} ${gt}v${gb - gt}M${x0 + 8} ${(gt + gb) / 2}h${wd - 16}" stroke="#5a1018" stroke-width="2.4"/>
     <rect x="${x0 + 8}" y="${gt}" width="${wd - 16}" height="${gb - gt}" fill="none" stroke="#6e141e" stroke-width="2.6"/>
     <path d="M${x0 + 8} ${gb + 8}h${wd / 2 - 11}v${(FLOOR - gb - 26) / 2}h-${wd / 2 - 11}zM${cx + 3} ${gb + 8}h${wd / 2 - 11}v${(FLOOR - gb - 26) / 2}h-${wd / 2 - 11}zM${x0 + 8} ${f1(gb + 14 + (FLOOR - gb - 26) / 2)}h${wd / 2 - 11}v${(FLOOR - gb - 26) / 2}h-${wd / 2 - 11}zM${cx + 3} ${f1(gb + 14 + (FLOOR - gb - 26) / 2)}h${wd / 2 - 11}v${(FLOOR - gb - 26) / 2}h-${wd / 2 - 11}z" fill="#7e1822" stroke="#b02a38" stroke-width=".8"/>
@@ -543,6 +557,9 @@ function collectBulbs() {
     const index = Number(lit.dataset.bulb);
     bulbs.push({ lit, index, seed: (index * 7.31) % 97, level: -1 });
   }
+  darks.push(...house.querySelectorAll('.house-dark'));
+  treeGlow = house.querySelector('.house-treeglow');
+  lampGlow = house.querySelector('.house-lamp');
 }
 
 // --- in front of the house, and the path ------------------------------------------------------------------------------
@@ -620,9 +637,18 @@ function shoveledPath(layer) {
 
 // --- life: lights, lanterns, the candle -------------------------------------------------------------------------------
 const flick = noise1(77);
-function update(t) {
-  if (S.mode !== 'outside' || yardCam.x > XR + SIDE.x + 40) return;
+function update(t, dt) {
   if (!bulbs.length) collectBulbs();
+  // The lamps inside: faded while the house is in view, else set at once.
+  const seen = S.mode === 'outside' && yardCam.x <= XR + SIDE.x + 40;
+  const target = store.lamps ? 0 : 0.72;
+  dark = seen && dark >= 0 ? dark + (target - dark) * clamp(dt * 3, 0, 1) : target;
+  if (Math.abs(dark - target) < 0.004) dark = target;
+  const tint = dark.toFixed(2);
+  for (const d of darks) setAttr(d, 'opacity', tint);
+  if (treeGlow) setAttr(treeGlow, 'opacity', (dark * 1.1 * lightsPower()).toFixed(2));
+  if (lampGlow) setAttr(lampGlow, 'opacity', (0.45 * (1 - clamp(dark / 0.4, 0, 1))).toFixed(2));
+  if (!seen) return;
   if (still) t = 4;
   if (reducedMotion && store.lightMode !== 'off') t = Math.floor(t / 2) * 2;
   const key = store.lightMode + store.lightColors;
@@ -651,4 +677,5 @@ export const houseApi = {
   bulbs, flames, DOOR,
   get door() { return door; },
   glow: () => flames.map(f => Number(f.glow.getAttribute('opacity'))),
+  dark: () => dark,
 };
