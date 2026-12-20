@@ -40,7 +40,7 @@ initDecor();
 // leaves the rest of the room working.
 const TOYS = ['./room/tree.js', './room/presents.js', './room/fireplace.js', './room/stockings.js', './room/musicbox.js', './room/nutcrackers.js', './room/clocks.js', './room/train.js', './room/bookcase.js', './room/globe.js', './room/table.js', './room/dog.js', './room/cat.js',
   './room/gingerbread.js', './room/critters.js', './outside/outside.js', './outside/snowman.js', './outside/play.js', './room/teddies.js',
-  './outside/town.js', './outside/santa.js', './outside/postclock.js', './room/painting.js', './outside/pond.js', './outside/scenery.js', './outside/house.js', './outside/gallery.js', './outside/skate.js', './room/calendar.js', './room/piano.js'];
+  './outside/town.js', './outside/santa.js', './outside/postclock.js', './room/painting.js', './outside/pond.js', './outside/scenery.js', './outside/house.js', './outside/gallery.js', './outside/skate.js', './room/calendar.js', './room/piano.js', './room/recital.js'];
 
 // Each SVG is drawn once over a margin wider than the screen and kept on the
 // graphics card; turning just slides it (a CSS transform), so nothing is
@@ -214,13 +214,19 @@ window.__xmas = {
       if (p.get('tod') != null) c.setTimeOfDay(Number(p.get('tod')));
       step(1);
     },
-    // At the piano (&song= a carol to play, &st= seconds in).
+    // At the piano, a scene of its own (&show= a carol to put on the desk, &page= its page;
+    // &song= a carol to play, &st= seconds in; &card=songs|info opens a card; &base= the typing octave).
     async piano(p) {
-      const m = await import('./room/piano.js');
-      const { openCloseup } = await import('./core/ui.js');
-      openCloseup(m.pianoApi.closeup);
-      step(1);
-      if (p.get('song') != null) { m.pianoApi.playCarol(Number(p.get('song'))); step(Number(p.get('st') || 3)); }
+      const m = await import('./room/recital.js');
+      const r = m.recitalApi;
+      const which = p.get('song') ?? p.get('show');
+      r.open(which != null ? Number(which) : undefined);
+      for (let i = 0; i < 8; i++) { step(0.1); await new Promise(res => setTimeout(res, 20)); }
+      if (p.get('base')) r.shiftOctave(Number(p.get('base')) - r.base);
+      if (p.get('page')) { r.turnTo(Number(p.get('page')), true); step(0.1); }
+      if (p.get('song') != null) { r.play(); step(Number(p.get('st') || 3)); }
+      if (p.get('card') === 'songs') r.els().songs.click();
+      if (p.get('card') === 'info') r.els().info.click();
     },
     async book(p) {
       const r = await import('./reader.js');

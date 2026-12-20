@@ -172,8 +172,8 @@ const keyListeners = [];
 export function onKey(fn) { keyListeners.push(fn); }
 
 function onKeyDown(e) {
-  // The book reader and the pond game (skate.js) take the keys for themselves.
-  if (document.body.classList.contains('reading') || document.body.classList.contains('skating')) return;
+  // The book reader, the pond game (skate.js) and the piano (recital.js) take the keys for themselves.
+  if (['reading', 'skating', 'recital'].some(c => document.body.classList.contains(c))) return;
   if (e.target.closest?.('input, textarea, select, dialog')) return;
   tapListeners.forEach(fn => fn());
   for (const fn of keyListeners) if (fn(e)) { e.preventDefault(); return; }

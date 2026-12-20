@@ -453,26 +453,13 @@ dialog#help form { margin-top: 12px; text-align: center; }
 #yardbar .tool[aria-pressed="true"] { border-color: var(--gold); background: rgba(120, 70, 30, 0.85); }
 body.throwing #stage { cursor: crosshair; }
 
-/* --- the piano's sheet music ------------------------------------------------- */
-#panel .sheet {
-  margin-top: 8px;
-  padding: 6px 6px 2px;
-  border-radius: 10px;
-  background: #fbf6ea;
-  box-shadow: inset 0 0 0 1px #d8ccb0, 0 2px 10px rgba(0, 0, 0, 0.35);
-  color: #2a1a10;
-  max-height: min(30vh, 300px);
-  overflow-y: auto;
-  /* It follows the lit note by itself (piano.js), so no scrollbar. */
-  scrollbar-width: none;
-}
-#panel .sheet::-webkit-scrollbar { display: none; }
-#panel .sheet svg { display: block; width: 100%; height: auto; }
-.sheet .n, .pianoSheet .n { color: #2a1a10; transition: opacity 0.2s; }
-.sheet .n .glow, .pianoSheet .n .glow { opacity: 0; }
-.sheet .n.on, .pianoSheet .n.on { color: #c1272d; }
-.sheet .n.on .glow, .pianoSheet .n.on .glow { opacity: 0.9; }
-.sheet .n.done, .pianoSheet .n.done { opacity: 0.5; }
+/* --- sheet music: the notes and words light up as the piano plays them ---------- */
+.sheetSvg .n, .pianoSheet .n { color: #2a1a10; transition: opacity 0.2s; }
+.sheetSvg .n .glow, .pianoSheet .n .glow { opacity: 0; }
+.sheetSvg .n.on, .pianoSheet .n.on { color: #c1272d; }
+.sheetSvg .n.on .glow, .pianoSheet .n.on .glow { opacity: 0.9; }
+.sheetSvg .n.on .w { font-weight: bold; }
+.sheetSvg .n.done, .pianoSheet .n.done { opacity: 0.5; }
 
 /* --- the panel's title bar: drag to move, x to close ---------------------------- */
 #panel .panel-head {
@@ -556,7 +543,7 @@ body.throwing #stage { cursor: crosshair; }
   padding: 0 4px;
 }
 #panel .pane { display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: 26px; }
-#panel .pane > p, #panel .pane > .palette, #panel .pane > .sheet { flex-basis: 100%; }
+#panel .pane > p, #panel .pane > .palette { flex-basis: 100%; }
 #panel .pane[hidden] { display: none; }
 /* Narrow screens: tabs a little tighter, tiles four to a row. */
 @media (max-width: 480px) {
@@ -566,11 +553,9 @@ body.throwing #stage { cursor: crosshair; }
   .choice.tile .ico { width: 60px; height: 50px; }
   .choice.tile .ico svg { width: 58px; height: 48px; }
 }
-/* A pane that takes the height left (the sheet music). */
+/* A pane that takes the height left. */
 #panel .pane.fill { flex-direction: column; flex-wrap: nowrap; align-items: stretch; height: 100%; }
-#panel .pane.fill > .tools { align-self: flex-start; }
-#panel .pane.fill > .sheet { flex: 1 1 auto; min-height: 60px; max-height: none; }
-#panel .pane.fill > .tools { flex: none; }
+#panel .pane.fill > .tools { align-self: flex-start; flex: none; }
 
 /* When the contents would not fit, the panel goes compact, then tiny (ui.js fitPanel). */
 #panel.compact h3 { margin: 4px 0 4px; }
@@ -835,3 +820,262 @@ body.skating #stage, body.skating #ui { visibility: hidden; }
   .rk-call.count { font-size: 3rem; }
   .rk-hint { font-size: 0.8rem; padding: 6px 12px; }
 }
+
+/* --- at the piano (recital.js): a scene of its own -------------------------------- */
+body.recital #stage, body.recital #ui { visibility: hidden; }
+#recital {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  overflow: hidden;
+  /* The parlor's striped paper behind the piano: sage stripes, pale edges, a gold pinstripe. */
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 226, 160, 0.35), rgba(0, 0, 0, 0) 60%),
+    repeating-linear-gradient(90deg, #b3c2a1 0 13px, #c9d4b9 13px 16px, #efe5cb 16px 30px, #d6c28c 30px 31px, #efe5cb 31px 43px, #c9d4b9 43px 45px, #efe5cb 45px 48px),
+    #efe5cb;
+  user-select: none;
+  -webkit-user-select: none;
+  color: var(--ink);
+}
+#recital[hidden] { display: none; }
+#recital::before {
+  /* The wall darkens in the evening lamplight. */
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(40, 22, 10, 0.32);
+  pointer-events: none;
+}
+.rc-case { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+.rc-flame { transform-origin: 0 -52px; transform-box: view-box; animation: rc-flicker 2.6s ease-in-out infinite; }
+@keyframes rc-flicker {
+  0%, 100% { transform: scale(1, 1); opacity: 1; }
+  23% { transform: scale(0.94, 1.06); }
+  41% { transform: scale(1.04, 0.94); opacity: 0.92; }
+  67% { transform: scale(0.97, 1.03); }
+}
+@media (prefers-reduced-motion: reduce) { .rc-flame { animation: none; } }
+.rc-top {
+  position: absolute;
+  top: var(--top);
+  left: calc(10px + env(safe-area-inset-left));
+  right: calc(10px + env(safe-area-inset-right));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 2;
+}
+.rc-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  justify-content: center;
+  padding: 4px 16px;
+  border-radius: 22px;
+  background: var(--panel);
+  border: 1px solid var(--panel-edge);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.rc-title { font: 600 1.05rem/1.2 Georgia, serif; color: var(--gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rc-credit { font-size: 0.74rem; color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#recital .round, #recital .pill {
+  flex: none;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--panel-edge);
+  background: var(--panel);
+  color: var(--ink);
+  border-radius: 999px;
+  cursor: pointer;
+  font: 600 0.92rem system-ui, sans-serif;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+#recital .round { width: 44px; padding: 10px; }
+#recital .pill { padding: 0 14px 0 8px; }
+#recital .round svg { width: 22px; height: 22px; display: block; }
+#recital .pill .ico svg { width: 26px; height: 26px; display: block; }
+#recital .round:hover, #recital .pill:hover { border-color: var(--gold); }
+#recital button:focus-visible, #recital .rc-mini:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+@media (max-width: 640px) {
+  .rc-credit { display: none; }
+  .rc-name { padding: 4px 12px; }
+  #recital .pill { width: 44px; padding: 0; }
+  #recital .pill .lbl { display: none; }
+}
+
+/* The music on the desk. */
+.rc-paper {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 14px 4px;
+  box-sizing: border-box;
+  border-radius: 3px;
+  background:
+    linear-gradient(90deg, rgba(120, 90, 40, 0.1), rgba(0, 0, 0, 0) 4%, rgba(0, 0, 0, 0) 96%, rgba(120, 90, 40, 0.12)),
+    #fbf6ea;
+  box-shadow: 0 1px 0 #fffdf6 inset, 0 0 0 1px #d8ccb0, 0 10px 26px rgba(0, 0, 0, 0.45);
+  color: #2a1a10;
+  overflow: hidden;
+  touch-action: pan-y;
+}
+.rc-page { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; align-items: center; will-change: transform; }
+.rc-head { width: 100%; flex: none; margin-bottom: 4px; }
+.rc-head[hidden] { display: none; }
+.rc-ptitle { margin: 0; text-align: center; font: italic 600 1.3rem/1.2 Georgia, serif; color: #5a2a1a; }
+.rc-pcredit { margin: 2px 0 0; display: flex; justify-content: space-between; gap: 12px; font: 0.74rem/1.25 Georgia, serif; color: #6a4a32; }
+.rc-pcredit span:last-child { text-align: right; }
+.rc-score { flex: 1 1 auto; min-height: 0; display: flex; justify-content: center; }
+.rc-score svg { display: block; }
+.rc-foot { flex: none; height: 34px; display: flex; align-items: center; justify-content: space-between; }
+.rc-pno { font: italic 0.8rem Georgia, serif; color: #7a5a40; }
+.rc-turn {
+  width: 40px;
+  height: 30px;
+  padding: 4px 9px;
+  border: 1px solid #d8ccb0;
+  border-radius: 15px;
+  background: #f3ead6;
+  color: #5a2a1a;
+  cursor: pointer;
+}
+.rc-turn svg { width: 20px; height: 20px; display: block; }
+.rc-turn:hover:not(:disabled) { background: #eadcbd; border-color: #b89a6a; }
+.rc-turn:disabled { opacity: 0.3; cursor: default; }
+.rc-paper.auto .rc-turn, .rc-foot.single .rc-turn { visibility: hidden; }
+.rc-paper.short { overflow: visible; }
+.rc-paper.short .rc-foot { position: absolute; left: -48px; right: -48px; bottom: 0; height: 0; pointer-events: none; }
+.rc-paper.short .rc-turn { position: absolute; bottom: 0; width: 38px; height: 38px; padding: 8px; pointer-events: auto; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); }
+.rc-paper.short .rc-prev { left: 0; }
+.rc-paper.short .rc-next { right: 0; }
+.rc-paper.short .rc-pno { position: absolute; left: 50%; top: 1px; transform: translateX(-50%); font-size: 0.68rem; color: #f0d890; }
+
+/* The keys, at the foot of the screen. */
+.rc-deck { position: absolute; left: 0; right: 0; bottom: 0; }
+.rc-keys { display: block; touch-action: none; cursor: pointer; }
+.rc-keygroup { transition: transform 0.28s ease; }
+.rc-key.white .body { fill: url(#rc-white); }
+.rc-key.white.down .body { fill: url(#rc-white-dn); }
+.rc-key.black.down .shine { opacity: 0.15; }
+.rc-key text { font-family: system-ui, sans-serif; font-weight: 600; pointer-events: none; }
+.rc-key.white .letter { fill: #8a7a62; }
+.rc-key.black .letter { fill: #b8a898; }
+.rc-key .cname { fill: #b0a48e; font-weight: 500; }
+.rc-key.down .letter { fill: #c1272d; }
+.rc-map {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px 6px;
+  background: linear-gradient(#4a1e12, #2a0e08);
+  border-top: 1px solid #8a4a30;
+}
+.rc-map[hidden] { display: none; }
+.rc-mini { display: block; touch-action: none; cursor: pointer; border-radius: 3px; }
+.rc-slide {
+  width: 40px;
+  height: 32px;
+  padding: 5px 9px;
+  border: 1px solid var(--panel-edge);
+  border-radius: 16px;
+  background: var(--panel);
+  color: var(--ink);
+  cursor: pointer;
+}
+.rc-slide svg { width: 20px; height: 20px; display: block; }
+.rc-slide:disabled { opacity: 0.35; cursor: default; }
+
+.rc-hint {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: calc(100% - 24px);
+  margin: 0;
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: var(--panel);
+  border: 1px solid var(--panel-edge);
+  color: var(--ink);
+  font-size: 0.86rem;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.4s;
+  z-index: 3;
+}
+.rc-hint.show { opacity: 1; }
+.rc-card {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(560px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+  padding: 12px 16px 16px;
+  border-radius: 20px;
+  background: var(--panel);
+  border: 1px solid var(--panel-edge);
+  box-shadow: 0 14px 44px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  z-index: 4;
+}
+.rc-card[hidden] { display: none; }
+.rc-card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.rc-card-head h2 { flex: 1; margin: 0; font: 600 1.25rem Georgia, serif; color: var(--gold); }
+.rc-card .panel-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--ink);
+  cursor: pointer;
+}
+.rc-card .panel-close:hover { background: rgba(255, 255, 255, 0.18); }
+.rc-card .panel-close svg { width: 18px; height: 18px; }
+.rc-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.rc-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-height: 92px;
+  padding: 8px 6px;
+  border: 1px solid var(--panel-edge);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--ink);
+  font: 600 0.8rem/1.2 system-ui, sans-serif;
+  text-align: center;
+  cursor: pointer;
+}
+.rc-tile .ico svg { width: 48px; height: 42px; display: block; }
+.rc-tile:hover { border-color: var(--gold); }
+.rc-tile[aria-pressed="true"] { border-color: var(--gold); background: rgba(120, 70, 30, 0.75); }
+@media (max-width: 480px) {
+  .rc-tiles { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .rc-tile { min-height: 80px; font-size: 0.7rem; padding: 6px 3px; }
+  .rc-tile .ico svg { width: 40px; height: 34px; }
+}
+.rc-credits { display: flex; flex-direction: column; gap: 2px; margin: 0 0 10px; font-size: 0.9rem; color: var(--ink); }
+.rc-credits b { color: var(--gold); margin-right: 6px; font-weight: 600; }
+.rc-about { margin: 0; line-height: 1.5; color: var(--ink); }
+.rc-fade { position: absolute; inset: 0; background: #05060f; opacity: 0; pointer-events: none; transition: opacity 0.3s; z-index: 5; }
+.rc-fade.on { opacity: 1; }

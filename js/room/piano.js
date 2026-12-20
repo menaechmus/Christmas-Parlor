@@ -1,24 +1,21 @@
 // A little parlour piano between the front door and the cuckoo clock, under
-// the calendar, with a velvet bench and a poinsettia on its lid. Go to it (tap it) and play: tap the keys or slide
-// along them, or use the computer keys A W S E D F T G Y H U J K; or choose a
-// carol and it plays itself, the keys going down, the notes lighting up on
-// the sheet music in the panel and on the piano's music stand.
+// the calendar, with a velvet bench and a poinsettia on its lid. Tap it to sit
+// down and play (recital.js, a scene of its own). When a carol plays, its keys
+// go down here too and the music on its stand lights up and turns its pages.
 
 import { el, g, f1 } from '../core/util.js';
 import { S } from '../core/scene.js';
 import { wallX, R as WALL_R, F, EYE, HZ } from '../core/pano.js';
 import { onFrame, time, tween } from '../core/loop.js';
-import { hit, onKey } from '../core/input.js';
+import { hit } from '../core/input.js';
 import { playNote, play } from '../core/sound.js';
-import { emit } from '../core/fx.js';
-import { music, playSong, stopSong, songBeat } from '../core/music.js';
+import { music, playSong, songBeat } from '../core/music.js';
 import { CAROLS, freq } from '../core/carols.js';
 import { store, save } from '../core/store.js';
-import { openCloseup, choiceRow, button, toast, tabs } from '../core/ui.js';
-import { ICON, icon } from '../core/icons.js';
 import { part } from './room.js';
 import { poinsettia } from './decor.js';
-import { sheetSvg, lightNote, LINE_HEIGHT } from './sheet.js';
+import { sheetSvg, lightNote } from './sheet.js';
+import { open as sitDown } from './recital.js';
 
 const W = 'B', U = 118;               // on wall B, between the door and the cuckoo clock
 const HW = 52;                        // half its width
@@ -28,9 +25,9 @@ const KB = 44;                        // the keyboard runs from -KB to KB
 const NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
 const keys = [];                      // { name, f, black, node, top, front, dUp, dDown, poly, down }
-let root, keyLayer, standSheet, panelSheet, P, place;
-const standState = {}, panelState = {};
-let shownSong = -1, dragKey = null, songKey = null, lastIdx = -2;
+let root, keyLayer, standSheet, P, place;
+const standState = {};
+let shownSong = -1, songKey = null, lastIdx = -2;
 
 export function init() {
   P = wp(0, KEY_H, KEY_D1);
@@ -46,28 +43,8 @@ export function init() {
   drawKeys();
   drawStand();
   drawBench();
-  hit(root.querySelector('.pianoBody'), { label: 'The piano: go and play it', size: 60, tap: () => openCloseup(closeup) });
-  hit(keyLayer, {
-    label: 'Piano keys: tap or slide to play',
-    size: 10,
-    closeup,
-    tap: pt => { const k = keyAt(pt); if (k) strike(k); else openCloseup(closeup); },
-    drag: {
-      start: pt => { const k = keyAt(pt); if (!k) return false; dragKey = k; strike(k); return true; },
-      move: pt => { const k = keyAt(pt); if (k && k !== dragKey) { if (dragKey && dragKey !== songKey) press(dragKey, false); dragKey = k; strike(k); } },
-      end: () => { if (dragKey && dragKey !== songKey) press(dragKey, false); dragKey = null; },
-    },
-  });
-  // The computer's keys, while at the piano: a row of white and black notes.
-  const KEYMAP = { a: 'C4', w: 'C#4', s: 'D4', e: 'D#4', d: 'E4', f: 'F4', t: 'F#4', g: 'G4', y: 'G#4', h: 'A4', u: 'A#4', j: 'B4', k: 'C5', o: 'C#5', l: 'D5', p: 'D#5', ';': 'E5' };
-  onKey(e => {
-    if (S.focus !== closeup || e.repeat || e.ctrlKey || e.metaKey) return false;
-    const name = KEYMAP[e.key.toLowerCase()];
-    const k = name && keys.find(x => x.name === name);
-    if (!k) return false;
-    strike(k);
-    return true;
-  });
+  hit(root.querySelector('.pianoBody'), { label: 'The piano: sit down and play', size: 60, tap: () => sitDown() });
+  hit(keyLayer, { label: 'Piano keys: sit down and play', size: 10, tap: () => sitDown() });
   onFrame(update, 44);
 }
 
@@ -232,7 +209,6 @@ function strike(k) {
   playNote(k.f, place);
   press(k, true);
   releaseAt.set(k, time.t + 0.28);
-  if (Math.random() < 0.3) emit('note', P.x + (k.x1 + k.x2) / 2 * P.k, P.y - 30 * P.k, 1, { spread: 10, vy: -30, scale: P.k / 3 });
 }
 
 // --- the music stand and the sheet music ------------------------------------------------------------------
@@ -247,7 +223,7 @@ function drawStand() {
     <text class="title" x="0" y="2.6" font-size="1.7" text-anchor="middle" font-family="Georgia, serif" font-style="italic" fill="#5a2a1a"></text>
     <g class="mini" style="color:#2a1a10"></g>`;
   standSheet = stand.querySelector('.mini');
-  hit(stand, { label: 'Sheet music on the piano', size: 30, tap: () => openCloseup(closeup) });
+  hit(stand, { label: 'Sheet music on the piano', size: 30, tap: () => sitDown() });
   showSong(store.piano);
 }
 
@@ -257,8 +233,8 @@ function drawStand() {
 const LINES = 3;
 let standPage = 0, standRange = { first: 0, last: Infinity, pages: 1 }, turning = null;
 function drawStandPage(song, page) {
-  const mini = sheetSvg(song, { width: 330, systems: LINES, from: page * LINES });
-  const s = Math.min(31 / mini.width, 21.4 / (LINES * LINE_HEIGHT + 4));   // the same size on every page
+  const mini = sheetSvg({ ...song, lyrics: "" }, { width: 330, systems: LINES, from: page * LINES });   // (too small up there for words)
+  const s = Math.min(31 / mini.width, 21.4 / (LINES * mini.lineH + 4));   // the same size on every page
   standSheet.innerHTML = `<g class="pianoSheet" transform="translate(${f1(-mini.width * s / 2)} 3.6) scale(${s.toFixed(4)})">${mini.markup}</g>`;
   standPage = page;
   standRange = { first: mini.first, last: mini.last, pages: mini.pages };
@@ -269,7 +245,8 @@ function drawStandPage(song, page) {
 function turnStand(page) {
   if (turning) return;
   const song = CAROLS[shownSong % CAROLS.length];
-  play('page', place, { gain: 0.6 });
+  // (Not heard while you sit at the piano: the music in front of you turns its own pages.)
+  if (!document.body.classList.contains('recital')) play('page', { ...place, gain: 0.6 });
   let swapped = false;
   turning = tween(0.34, q => {
     if (!swapped && q >= 0.5) {
@@ -281,27 +258,21 @@ function turnStand(page) {
   }, { done: () => { standSheet.removeAttribute('transform'); turning = null; } });
 }
 
-// Puts carol `i` on the stand (and in the panel, if open).
+// Puts carol `i` on the stand.
 function showSong(i) {
   const song = CAROLS[i % CAROLS.length];
   shownSong = i;
   drawStandPage(song, 0);
   standSheet.parentNode.querySelector('.title').textContent = song.title;
-  if (panelSheet) {
-    const width = Math.max(300, Math.min(720, panelSheet.clientWidth - 12 || 640));
-    const sh = sheetSvg(song, { width });
-    panelSheet.innerHTML = `<svg viewBox="0 0 ${sh.width} ${sh.height}" class="sheetSvg" role="img" aria-label="Sheet music: ${song.title}">${sh.markup}</svg>`;
-    for (const k of Object.keys(panelState)) delete panelState[k];
-  }
   lastIdx = -2;
 }
 
+// Plays carol i on the piano, from where it stands in the room.
 export function playCarol(i) {
   store.piano = i % CAROLS.length;
   save();
   showSong(store.piano);
-  const song = playSong(store.piano, place, { voice: 'piano' });
-  toast(`♪ ${song.title}`, 2.2);
+  return playSong(store.piano, place, { voice: 'piano' });
 }
 
 // --- the bench ---------------------------------------------------------------------------------------------
@@ -318,80 +289,14 @@ function drawBench() {
     <path d="M-30 1.6h60" stroke="#c9a050" stroke-width=".4"/>
     <path d="M-29.5 6l.6 40h3l.6 -40zM29.5 6l-.6 40h-3l-.6 -40z" fill="url(#pianoWood)"/>
     <circle cx="-27.4" cy="47" r="1.6" fill="url(#brass)"/><circle cx="27.4" cy="47" r="1.6" fill="url(#brass)"/>`);
-  hit(bench, { label: 'The piano bench: sit and play', size: 50, tap: () => openCloseup(closeup) });
+  hit(bench, { label: 'The piano bench: sit and play', size: 50, tap: () => sitDown() });
 }
-
-// --- the close-up ------------------------------------------------------------------------------------------
-// A picture for each carol.
-const CAROL_ICON = {
-  'Jingle Bells': icon('0 0 32 28', `<path d="M16 4q-6 1 -7 9q0 5 -3 7h12q-3 -2 -3 -7q0 -6 1 -9z" fill="#e0b040" transform="rotate(-14 12 14)"/>
-    <path d="M17 4q6 1 7 9q0 5 3 7h-12q3 -2 3 -7q0 -6 -1 -9z" fill="#f0c858" transform="rotate(14 20 14)"/>
-    <circle cx="11" cy="22" r="2" fill="#a07820"/><circle cx="21" cy="22" r="2" fill="#a07820"/>
-    <path d="M16 5l-5 -3l1 5zM16 5l5 -3l-1 5z" fill="#c1272d"/><circle cx="16" cy="5" r="1.8" fill="#9a1622"/>`),
-  'Deck the Halls': icon('0 0 32 28', `<path d="M15 15q-6 -10 -13 -8q2 2 1 4q3 0 2 3q3 -1 3 2q3 -2 7 -1z" fill="#2f7a3e"/>
-    <path d="M17 15q6 -10 13 -8q-2 2 -1 4q-3 0 -2 3q-3 -1 -3 2q-3 -2 -7 -1z" fill="#246a33"/>
-    <path d="M5 8q5 3 10 7M27 8q-5 3 -10 7" stroke="#1a4a26" stroke-width=".8" fill="none"/>
-    <circle cx="13.6" cy="17" r="3" fill="#d42a33"/><circle cx="18.4" cy="17" r="3" fill="#c1272d"/><circle cx="16" cy="20.6" r="3" fill="#e03a40"/><circle cx="15" cy="19.6" r=".9" fill="#fff" opacity=".7"/>`),
-  'We Wish You a Merry Christmas': icon('0 0 32 28', `<ellipse cx="16" cy="24" rx="12" ry="2.6" fill="#e8e0d0"/><path d="M5 23q0 -15 11 -15t11 15z" fill="#6a3a1e"/>
-    <path d="M7 15q2 -6 9 -6t9 6q-2 2 -3 0q-1 3 -3 1q-1 3 -3 0q-2 3 -3 0q-2 2 -3 -1q-2 2 -3 0z" fill="#fbf6ea"/>
-    <circle cx="11" cy="19" r=".9" fill="#2a160a"/><circle cx="17" cy="20" r=".9" fill="#2a160a"/><circle cx="21" cy="18" r=".9" fill="#2a160a"/>
-    <path d="M16 8q-4 -4 -7 -2q3 1 7 2M16 8q4 -4 7 -2q-3 1 -7 2" fill="#2f7a3e"/><circle cx="16" cy="7.4" r="1.6" fill="#d42a33"/>`),
-  'Good King Wenceslas': icon('0 0 32 28', `<path d="M5 21l-1 -13l6 6l6 -9l6 9l6 -6l-1 13z" fill="#e0b040"/><rect x="5" y="20" width="22" height="4" rx="1" fill="#c99a2a"/>
-    <circle cx="4" cy="8" r="1.6" fill="#f4d878"/><circle cx="16" cy="5" r="1.8" fill="#f4d878"/><circle cx="28" cy="8" r="1.6" fill="#f4d878"/>
-    <circle cx="10" cy="22" r="1.3" fill="#c1272d"/><circle cx="16" cy="22" r="1.4" fill="#2f6fb0"/><circle cx="22" cy="22" r="1.3" fill="#2f7a3e"/>`),
-  'O Christmas Tree': icon('0 0 32 28', `<rect x="14.5" y="22" width="3" height="4" fill="#6b4226"/><path d="M16 4l6 8h-3l5 6h-3l5 6h-20l5 -6h-3l5 -6h-3z" fill="#2f6b3a"/>
-    <path d="M16 4l6 8h-3l5 6h-3l5 6h-10z" fill="#24572f"/><circle cx="12" cy="20" r="1.3" fill="#d42a33"/><circle cx="19" cy="15" r="1.3" fill="#e0b040"/><circle cx="15" cy="12" r="1.2" fill="#4d8fe0"/><circle cx="21" cy="21" r="1.3" fill="#e0b040"/>
-    <path d="M16 1l1 2.2l2.4 .3l-1.8 1.6l.5 2.4l-2.1 -1.2l-2.1 1.2l.5 -2.4l-1.8 -1.6l2.4 -.3z" fill="#ffd54a"/>`),
-  'Silent Night': icon('0 0 32 28', `<path d="M2 27q14 -9 28 0z" fill="#3a4a7a"/><path d="M9 23v-6l7 -5l7 5v6z" fill="#7a4a2a"/><path d="M8 17.6l8 -6l8 6" stroke="#e9eefb" stroke-width="1.6" fill="none" stroke-linecap="round"/>
-    <rect x="14" y="18" width="4" height="5" fill="#ffd27a"/>
-    <path d="M16 1l1.2 4.4l4.4 1.2l-4.4 1.2l-1.2 4.4l-1.2 -4.4l-4.4 -1.2l4.4 -1.2z" fill="#fff4c0"/><circle cx="16" cy="6.6" r="1.6" fill="#fff"/>`),
-  'Joy to the World': icon('0 0 32 28', `<path d="M3 13h14l9 -7v18l-9 -7h-14z" fill="#e0b040"/><path d="M3 13v4" stroke="#a07820" stroke-width="2"/>
-    <path d="M7 17h10v6q-5 3 -10 0z" fill="#c1272d"/><path d="M8 19h8" stroke="#e0b040" stroke-width="1"/>
-    <path d="M28 8l2 -2M29 15h2.4M28 22l2 2" stroke="#ffd54a" stroke-width="1.4" stroke-linecap="round"/>`),
-};
-const SHORT = { 'We Wish You a Merry Christmas': 'We Wish You…' };
-
-const closeup = {
-  id: 'piano',
-  title: 'The piano',
-  // Close on the keys, from end to end, and from under them up to the top of
-  // the sheet music on the stand (so it is never cut off).
-  rect: () => {
-    const l = wp(-KB - 1.5, KEY_H, KEY_D1), r = wp(KB + 1.5, KEY_H, KEY_D1);
-    const top = wp(0, 102, UP_D + 1.5).y, bottom = wp(0, 64, KEY_D1 + 1).y;
-    return { x: l.x, y: top, w: r.x - l.x, h: bottom - top };
-  },
-  pad: 0.02,
-  panel(box) {
-    const t = tabs(box, [
-      { id: 'carols', label: 'Carols', icon: ICON.note, build: pane => {
-        pane.insertAdjacentHTML('beforeend', '<p>Tap or slide along the keys (or press A to K), or pick a carol:</p>');
-        choiceRow(pane, '', CAROLS.map((c, i) => ({ id: i, label: SHORT[c.title] ?? c.title, title: c.title, icon: CAROL_ICON[c.title] ?? ICON.note })),
-          music.playing && music.from === 'piano' ? music.index : -1, id => { playCarol(Number(id)); t.show('sheet'); });
-      } },
-      { id: 'sheet', label: 'Sheet music', icon: ICON.sheet, fill: true, build: pane => {
-        panelSheet = document.createElement('div');
-        panelSheet.className = 'sheet';
-        pane.appendChild(panelSheet);
-        const tools = document.createElement('div');
-        tools.className = 'tools';
-        pane.appendChild(tools);
-        button(tools, 'Stop', () => { if (music.from === 'piano') stopSong(); }, '', ICON.stop);
-        showSong(store.piano);
-      } },
-    ], {
-      // Drawn again to fit the width it has once it shows.
-      onShow: id => { if (id === 'sheet') requestAnimationFrame(() => { if (panelSheet) showSong(shownSong >= 0 ? shownSong : store.piano); }); },
-    });
-    return () => { panelSheet = null; };
-  },
-};
 
 // --- life ----------------------------------------------------------------------------------------------------
 function update(t) {
   // Free-played keys come back up.
   for (const [k, at] of releaseAt) {
-    if (t >= at && k !== dragKey && k !== songKey) { press(k, false); releaseAt.delete(k); }
+    if (t >= at && k !== songKey) { press(k, false); releaseAt.delete(k); }
   }
   const beat = music.from === 'piano' ? songBeat() : -1;
   let idx = -1;
@@ -414,16 +319,6 @@ function update(t) {
   songKey = k;
   if (k) press(k, true);
   lightNote(standSheet, idx, standState);
-  lightNote(panelSheet, idx, panelState);
-  // Keep the lit note in view on the card.
-  if (panelSheet && idx >= 0) {
-    const node = panelSheet.querySelector(`.n[data-i="${idx}"]`);
-    if (node) {
-      const box = panelSheet.getBoundingClientRect(), nb = node.getBoundingClientRect();
-      // Off the shown part: turn on, so its line is at the top.
-      if (nb.top < box.top + 8 || nb.bottom > box.bottom - 8) panelSheet.scrollTop += nb.top - box.top - 34;
-    }
-  }
 }
 
-export const pianoApi = { keys, closeup, playCarol, keyAt, strike, standState, panelState, where: wp, get sheet() { return panelSheet; }, stand: () => standSheet, get standPage() { return standPage; }, get standRange() { return standRange; } };
+export const pianoApi = { keys, playCarol, keyAt, strike, standState, where: wp, stand: () => standSheet, get standPage() { return standPage; }, get standRange() { return standRange; } };

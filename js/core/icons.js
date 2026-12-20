@@ -13,6 +13,7 @@ const snowman = (s = 1, dx = 0) => `<g transform="translate(${12 + dx} 22) scale
   <path d="M-4 -10.4q4 2 8 0" stroke="#c1272d" stroke-width="1.5" fill="none" stroke-linecap="round"/></g>`;
 
 export const ICON = {
+  play: icon('0 0 24 24', '<circle cx="12" cy="12" r="10" fill="#3a2226" stroke="#e8c46a" stroke-width="1.4"/><path d="M9.6 7.4l7.4 4.6l-7.4 4.6z" fill="#e8c46a" stroke="#e8c46a" stroke-width="1" stroke-linejoin="round"/>'),
   stop: icon('0 0 24 24', '<circle cx="12" cy="12" r="10" fill="#3a2226" stroke="#e8c46a" stroke-width="1.4"/><rect x="8" y="8" width="8" height="8" rx="1.5" fill="#e8c46a"/>'),
   peek: icon('0 0 24 24', '<path d="M2 12q10 -10 20 0q-10 10 -20 0z" fill="#fbf6ea" stroke="#e8c46a" stroke-width="1.3"/><circle cx="12" cy="12" r="4" fill="#5a8ad0"/><circle cx="12" cy="12" r="2" fill="#1e1e22"/><circle cx="13.2" cy="10.8" r=".8" fill="#fff"/>'),
   empty: icon('0 0 24 24', '<path d="M8 3h8v8l3 5q1 4 -3 5h-5q-4 -1 -3 -5l2 -3z" fill="#c1272d"/><rect x="7" y="2" width="10" height="4" rx="1.5" fill="#f4efe2"/><path d="M3 20l18 -16" stroke="#f4efe2" stroke-width="2" stroke-linecap="round"/>'),
