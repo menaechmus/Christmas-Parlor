@@ -40,7 +40,7 @@ initDecor();
 // leaves the rest of the room working.
 const TOYS = ['./room/tree.js', './room/presents.js', './room/fireplace.js', './room/stockings.js', './room/musicbox.js', './room/nutcrackers.js', './room/clocks.js', './room/train.js', './room/bookcase.js', './room/globe.js', './room/table.js', './room/dog.js', './room/cat.js',
   './room/gingerbread.js', './room/critters.js', './outside/outside.js', './outside/snowman.js', './outside/play.js', './room/teddies.js',
-  './outside/town.js', './outside/santa.js', './outside/postclock.js', './room/painting.js', './outside/pond.js', './outside/scenery.js', './outside/house.js', './outside/gallery.js', './room/calendar.js', './room/piano.js'];
+  './outside/town.js', './outside/santa.js', './outside/postclock.js', './room/painting.js', './outside/pond.js', './outside/scenery.js', './outside/house.js', './outside/gallery.js', './outside/skate.js', './room/calendar.js', './room/piano.js'];
 
 // Each SVG is drawn once over a margin wider than the screen and kept on the
 // graphics card; turning just slides it (a CSS transform), so nothing is
@@ -185,6 +185,24 @@ window.__xmas = {
       const G = m.galleryApi.game;
       for (let i = 0; i < Number(p.get('throws') || 0); i++) { m.galleryApi.throwAt({ x: G.wreath.x + (i % 3) * 14, y: G.wreath.y }); step(0.7); }
       step(Number(p.get('st') || 2));
+    },
+    // Skating on the pond (&who=red|blue; &trick=spin|split|star|tuck, &st= seconds into it;
+    // &x=&z= where on the ice, &th= facing in degrees; &fall=1 sits them down; &pick=0 stays at the picker).
+    async skate(p) {
+      await this.outside();
+      const m = await import('./outside/skate.js');
+      const k = m.skateApi;
+      k.start();
+      for (let i = 0; i < 10; i++) { step(0.1); await new Promise(r => setTimeout(r, 20)); }
+      if (p.get('pick') === '0') return;
+      k.pick(p.get('who') || 'red');
+      step(3.2);
+      const me = k.me;
+      Object.assign(me, { x: Number(p.get('x') || 0), z: Number(p.get('z') || -2.6), vx: Number(p.get('vx') || 0), vz: Number(p.get('vz') || 0) });
+      if (p.get('th') != null) me.th = (Number(p.get('th')) * Math.PI) / 180;
+      if (p.get('fall')) { Object.assign(me, { state: 'fall', st: 0, thumped: false }); step(Number(p.get('st') || 1)); }
+      else if (p.get('trick')) { k.trick(p.get('trick')); step(Number(p.get('st') || 0.3)); }
+      else step(Number(p.get('st') || 0.05));
     },
     // "What time is it?" at the bridge clock (&tod= minutes after midnight to set).
     async gametime(p) {

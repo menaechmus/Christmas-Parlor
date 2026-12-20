@@ -15,12 +15,21 @@ import { hit } from '../core/input.js';
 import { play } from '../core/sound.js';
 import { emit } from '../core/fx.js';
 import { creekEdges } from './world.js';
+import { doYardAction } from './outside.js';
 
 export const POND = { x: 2510, y: 592, rx: 150, ry: 24 };
 const art = makeRng(2604);
 const ar = (a, b) => a + art() * (b - a);
 
 export const skaters = [];
+
+// The two skaters' looks (the pond game, skate.js, dresses its skaters the same).
+export const LOOKS = {
+  red: { coat: '#c1272d', coatDark: '#8a1a1e', trim: '#f4efe2', tights: '#2a2a34', boots: '#f4f4f0', skin: '#f3cfa8',
+    hat: 'bobble', hatColor: '#f4efe2', hatBand: '#c1272d', scarf: ['#2f7a46', '#f4efe2'], hair: '#6a3a1e' },
+  blue: { coat: '#2f5fa8', coatDark: '#1f3f78', trim: '#f0c040', tights: '#3a2a3a', boots: '#2a2a30', skin: '#d9a57a',
+    hat: 'muffs', hatColor: '#c1272d', hatBand: '#c1272d', scarf: ['#f0c040', '#f0c040'], hair: '#2a1a14' },
+};
 let folk, trickCount = { jump: 0, fall: 0 };
 
 export function init() {
@@ -29,16 +38,8 @@ export function init() {
   drawPond(S.world.yard);
   drawShore(S.world.snowman);
   folk = g(S.world.sled);
-  makeSkater({
-    name: 'red', scale: 1.5, coat: '#c1272d', coatDark: '#8a1a1e', trim: '#f4efe2', tights: '#2a2a34', boots: '#f4f4f0', skin: '#f3cfa8',
-    hat: 'bobble', hatColor: '#f4efe2', hatBand: '#c1272d', scarf: ['#2f7a46', '#f4efe2'], hair: '#6a3a1e',
-    path: { cx: POND.x - 6, cy: POND.y, rx: 108, ry: 15, w: 0.34, phase: 0.6 },
-  });
-  makeSkater({
-    name: 'blue', scale: 1.25, coat: '#2f5fa8', coatDark: '#1f3f78', trim: '#f0c040', tights: '#3a2a3a', boots: '#2a2a30', skin: '#d9a57a',
-    hat: 'muffs', hatColor: '#c1272d', hatBand: '#c1272d', scarf: ['#f0c040', '#f0c040'], hair: '#2a1a14',
-    path: { cx: POND.x + 18, cy: POND.y + 1, rx: 70, ry: 10, w: -0.4, phase: 2.6 },
-  });
+  makeSkater({ ...LOOKS.red, name: 'red', scale: 1.5, path: { cx: POND.x - 6, cy: POND.y, rx: 108, ry: 15, w: 0.34, phase: 0.6 } });
+  makeSkater({ ...LOOKS.blue, name: 'blue', scale: 1.25, path: { cx: POND.x + 18, cy: POND.y + 1, rx: 70, ry: 10, w: -0.4, phase: 2.6 } });
   // From inside, a tap on window C's glass near a skater counts too.
   (S.glassTaps ||= []).push((win, pt) => {
     if (win.id !== 'C' || !pt) return;
@@ -91,13 +92,15 @@ function drawPond(layer) {
     <path d="${smoothPath(L)}" fill="none" stroke="#eef3fd" stroke-width="3" stroke-linecap="round"/>
     <path d="${smoothPath(Rt)}" fill="none" stroke="#d6def2" stroke-width="2.4" stroke-linecap="round"/>
     <path d="${shore(7)}" fill="#e6ecf8"/>
-    <path d="${shore()}" fill="url(#pond-ice)"/>
+    <path class="pond-ice" d="${shore()}" fill="url(#pond-ice)"/>
     <path d="${shore()}" fill="none" stroke="#5c70a4" stroke-width="3" opacity=".35" stroke-dasharray="0 ${f1(POND.rx * 1.6)} ${f1(POND.rx * 3.4)}"/>
     <path d="${tracks}" fill="none" stroke="#eef4ff" stroke-width=".8" opacity=".35"/>
     <path d="${glints}" stroke="#f4f8ff" stroke-width="1.6" opacity=".45" stroke-linecap="round"/>
     <ellipse cx="${POND.x - 30}" cy="${POND.y - 4}" rx="60" ry="5" fill="#fff" opacity=".12"/>
     <path d="${shore(2)}" fill="none" stroke="#f4f7fe" stroke-width="3.4" opacity=".9"/>
     ${cattails(POND.x - POND.rx - 4, POND.y - 6, 5, 0.9)}`);
+  // Out in the yard, a tap on the ice goes skating (skate.js). The skaters, drawn over it, still jump.
+  hit(layer.querySelector('.pond-ice'), { label: 'Pond: go skating', size: 120, tap: () => { if (S.mode === 'outside') doYardAction('skate'); } });
 }
 
 // Cattails poking up through the snow.
@@ -117,7 +120,14 @@ function cattails(x, y, n, s = 1) {
 function drawShore(layer) {
   const bx = 2398, by = 632;
   const front = g(layer, { class: 'pond-shore' });
-  front.innerHTML = `
+  front.innerHTML = `${benchMarkup(bx, by)}
+    ${cattails(POND.x + POND.rx - 20, POND.y + POND.ry + 10, 6, 1)}
+    ${cattails(POND.x - 70, POND.y + POND.ry + 14, 3, 0.8)}`;
+}
+
+// The bench with its lantern, standing at bx, by (also by the pond in skate.js).
+export function benchMarkup(bx, by) {
+  return `
     <ellipse cx="${bx + 4}" cy="${by + 1}" rx="26" ry="4" fill="#8e9ac0" opacity=".45"/>
     <path d="M${bx - 18} ${by}v-11M${bx + 18} ${by}v-11M${bx - 15} ${by - 4}v-4M${bx + 15} ${by - 4}v-4" stroke="#3a2a22" stroke-width="2.2"/>
     <rect x="${bx - 21}" y="${by - 13}" width="42" height="3.4" rx="1" fill="#6a4a30"/>
@@ -129,9 +139,7 @@ function drawShore(layer) {
     <path d="M${bx + 30} ${by - 38}h7v3" stroke="#1a1d26" stroke-width="1.4" fill="none"/>
     <rect x="${bx + 34.4}" y="${by - 35}" width="5.2" height="7" rx="1" fill="#ffd98a" stroke="#1a1d26" stroke-width=".8"/>
     <circle cx="${bx + 37}" cy="${by - 31}" r="26" fill="url(#w-lamp)" opacity=".6"/>
-    <ellipse cx="${bx + 34}" cy="${by + 2}" rx="30" ry="6" fill="url(#w-pool)"/>
-    ${cattails(POND.x + POND.rx - 20, POND.y + POND.ry + 10, 6, 1)}
-    ${cattails(POND.x - 70, POND.y + POND.ry + 14, 3, 0.8)}`;
+    <ellipse cx="${bx + 34}" cy="${by + 2}" rx="30" ry="6" fill="url(#w-pool)"/>`;
 }
 
 // --- skaters ----------------------------------------------------------------------------------

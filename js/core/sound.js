@@ -163,6 +163,9 @@ function bellsFrom(c, out, at, { length, gain = BELLS.gain, swell = false }) {
   BELLS.plays++;
 }
 
+// The skate blade's push (skate.js sets how loud each one is): its length (s), pitch (Hz) and level.
+const BLADE = { length: 0.2, pitch: 4200, gain: 0.05 };
+
 const EFFECTS = {
   // The fire: one crackle, a log settling, a flare when wood goes on.
   crackle(c, o, at) {
@@ -382,6 +385,11 @@ const EFFECTS = {
   skate(c, o, at) {
     burst(c, o, at, { length: 0.22, pitch: 5200, sweep: 0.55, gain: 0.05, q: 0.9, type: 'highpass' });
     burst(c, o, at + 0.05, { length: 0.14, pitch: 3800, sweep: 0.7, gain: 0.03, q: 1.4 });
+  },
+  // A blade pushing off on the ice: a short "shhk" of bright noise, sliding down.
+  blade(c, o, at) {
+    burst(c, o, at, { length: BLADE.length, pitch: BLADE.pitch, sweep: 0.6, gain: BLADE.gain, q: 0.8, type: 'highpass', attack: 0.03 });
+    burst(c, o, at + 0.02, { length: BLADE.length * 0.8, pitch: BLADE.pitch * 0.62, sweep: 0.7, gain: BLADE.gain * 0.5, q: 1.6, attack: 0.03 });
   },
   // Santa's team going by in the distance: harness bells shaken in a
   // galloping rhythm, swelling and fading.
