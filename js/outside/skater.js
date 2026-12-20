@@ -107,8 +107,9 @@ export function makeFigure(parent, look) {
       bootLine: el('path', { stroke: outline, 'stroke-width': 11.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', fill: 'none' }, n),
       boot: el('path', { stroke: look.boots, 'stroke-width': 9.6, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', fill: 'none' }, n),
       laces: el('path', { stroke: mix(look.boots, '#7a8296', 0.45), 'stroke-width': 1.3, 'stroke-linecap': 'round', fill: 'none' }, n),
-      posts: el('path', { stroke: '#8e97ac', 'stroke-width': 1.8, fill: 'none' }, n),
-      blade: el('path', { fill: '#dfe6f4', stroke: '#9aa4b8', 'stroke-width': 1.6, 'stroke-linejoin': 'round' }, n),
+      // No blades (look.blades === false): plain boots, as on the sledders.
+      posts: look.blades === false ? null : el('path', { stroke: '#8e97ac', 'stroke-width': 1.8, fill: 'none' }, n),
+      blade: look.blades === false ? null : el('path', { fill: '#dfe6f4', stroke: '#9aa4b8', 'stroke-width': 1.6, 'stroke-linejoin': 'round' }, n),
     };
   });
   // Arms: a sleeve (outlined), a cuff and a mitten.
@@ -189,9 +190,10 @@ export function makeFigure(parent, look) {
   const last = { order: '' };
   const body = [P.legs[0].n, P.legs[1].n, P.arms[0].n, P.arms[1].n, P.tail.n];
 
-  // st: { th (facing), pose, X, Y, k (scale), lift (px), lean (degrees), wind (0..1), oh (mouth open) }
+  // st: { th (facing), pose, X, Y, k (scale), lift (px), lean (degrees), wind (0..1), oh (mouth open),
+  // exact (turn to th itself, not the nearest of the 16 views: the sledder, who turns a little at a time) }
   function update(st) {
-    const v = viewOf(st.th), a = v * STEP, c = Math.cos(a), s = Math.sin(a);
+    const v = viewOf(st.th), a = st.exact ? st.th : v * STEP, c = Math.cos(a), s = Math.sin(a);
     const pose = st.pose, cp = Math.cos(pose.pitch), sp = Math.sin(pose.pitch);
     // Projected: [screen x, screen y, depth towards you].
     const pr = ([x, y, z]) => [x * c + z * s, -y, z * c - x * s];
@@ -220,7 +222,7 @@ export function makeFigure(parent, look) {
       const b0 = add(add(ankle, mul(dir, -7)), mul(down, 9.8)), b1 = add(add(ankle, mul(dir, 15)), mul(down, 9.8));
       const curlC = add(b1, mul(dir, 4.6)), curlE = add(add(b1, mul(dir, 3.2)), mul(down, -4.4));
       const t0 = add(b0, mul(down, -2.6)), t1 = add(b1, mul(down, -2.6));
-      setAttr(L.blade, 'd', `M${pt(pr(b0))}L${pt(pr(b1))}Q${pt(pr(curlC))} ${pt(pr(curlE))}L${pt(pr(t1))}L${pt(pr(t0))}Z`);
+      if (L.blade) setAttr(L.blade, 'd', `M${pt(pr(b0))}L${pt(pr(b1))}Q${pt(pr(curlC))} ${pt(pr(curlE))}L${pt(pr(t1))}L${pt(pr(t0))}Z`);
       // Laces up the front of the boot (they turn edge-on from the side).
       const across = mul(norm([dir[2], 0, -dir[0]]), 2.6);
       let laces = '';
@@ -231,7 +233,7 @@ export function makeFigure(parent, look) {
       setAttr(L.laces, 'd', laces);
       setAttr(L.laces, 'display', pr(add(ankle, dir))[2] - ap[2] > 0.2 ? 'inline' : 'none');
       const p0 = add(add(ankle, mul(dir, -3)), mul(down, 5)), p1 = add(add(ankle, mul(dir, 9)), mul(down, 4.6));
-      setAttr(L.posts, 'd', `M${pt(pr(p0))}L${pt(pr(add(p0, mul(down, 4.8))))}M${pt(pr(p1))}L${pt(pr(add(p1, mul(down, 5))))}`);
+      if (L.posts) setAttr(L.posts, 'd', `M${pt(pr(p0))}L${pt(pr(add(p0, mul(down, 4.8))))}M${pt(pr(p1))}L${pt(pr(add(p1, mul(down, 5))))}`);
       items.push({ n: L.n, d: kp[2], front: kp[2] > T });
     });
 

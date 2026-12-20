@@ -4,8 +4,9 @@
 // a red sled and an older kid on a long wooden toboggan take turns down the
 // hill, each on their own now and then. They glide out across the yard to a
 // stop (the toboggan much farther, past the bridge path), stand up, and pull
-// their sleds back up. "Go sledding" (or a tap on a rider at the top) sends
-// one off. They pass behind the snowmen, the clock and the big pines.
+// their sleds back up. A tap on a rider at the top sends them off ("Go
+// sledding" opens the race, sled.js). They pass behind the snowmen, the
+// clock and the big pines.
 
 import { el, g, f1, rr } from '../core/util.js';
 import { S } from '../core/scene.js';
@@ -26,12 +27,7 @@ export function init() {
   splats = g(S.world.play);
   sledLayer = g(S.world.sled);     // the sledders pass behind the pines, snowmen and clock
   yardAction('throw', toggleThrow);
-  yardAction('sled', () => {
-    // Whoever is waiting at the top, the child first.
-    const s = sledders.find(r => r.state === 'top');
-    if (s) sledGo(rr(0.75, 1), s);
-    else toast('They are on their way back up!', 1.8);
-  });
+  // "Go sledding" opens the sledding race (sled.js); a tap on a rider still sends them down.
   initSledders();
 }
 

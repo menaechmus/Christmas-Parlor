@@ -627,9 +627,9 @@ body.game #yardbar, body.closeup #gamebar { display: none; }
 #panel .gt-marks { display: flex; justify-content: space-between; font-size: 0.7rem; color: var(--ink-dim); margin-top: -2px; }
 #panel .tool:disabled { opacity: 0.45; cursor: default; }
 
-/* --- skating on the pond (skate.js): a scene of its own ------------------------------ */
-body.skating #stage, body.skating #ui { visibility: hidden; }
-#rink {
+/* --- skating on the pond (skate.js) and sledding (sled.js): scenes of their own ------ */
+body.skating #stage, body.skating #ui, body.sledding #stage, body.sledding #ui { visibility: hidden; }
+#rink, #sledrun {
   position: fixed;
   inset: 0;
   z-index: 20;
@@ -640,7 +640,7 @@ body.skating #stage, body.skating #ui { visibility: hidden; }
   -webkit-user-select: none;
   cursor: crosshair;
 }
-#rink[hidden] { display: none; }
+#rink[hidden], #sledrun[hidden] { display: none; }
 .rk-view { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
 .rk-view > svg { position: absolute; left: 0; top: 0; display: block; }
 .rk-snow { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -658,7 +658,7 @@ body.skating #stage, body.skating #ui { visibility: hidden; }
 }
 .rk-top .grow { flex: 1; }
 .rk-top button { pointer-events: auto; }
-#rink .round {
+#rink .round, #sledrun .round {
   width: 44px;
   height: 44px;
   padding: 10px;
@@ -673,9 +673,9 @@ body.skating #stage, body.skating #ui { visibility: hidden; }
   -webkit-backdrop-filter: blur(6px);
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
 }
-#rink .round:hover { border-color: var(--gold); }
-#rink button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
-#rink .round svg { width: 22px; height: 22px; display: block; }
+#rink .round:hover, #sledrun .round:hover { border-color: var(--gold); }
+#rink button:focus-visible, #sledrun button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+#rink .round svg, #sledrun .round svg { width: 22px; height: 22px; display: block; }
 .rk-hud {
   display: flex;
   align-items: center;
@@ -819,6 +819,52 @@ body.skating #stage, body.skating #ui { visibility: hidden; }
   .rk-call { top: 24%; font-size: 1.9rem; }
   .rk-call.count { font-size: 3rem; }
   .rk-hint { font-size: 0.8rem; padding: 6px 12px; }
+}
+
+/* The sledding race: the sky slides behind the two canvases and the rider between them. */
+#sledrun { background: #0b1030; cursor: default; }
+.sl-view { position: absolute; inset: 0; overflow: hidden; }
+.sl-view > svg, .sl-view > canvas { position: absolute; left: 0; top: 0; display: block; }
+.sl-sky { transform-origin: 0 0; will-change: transform; }
+.sl-sub { margin: 6px 2px 6px; font: 600 0.95rem Georgia, serif; color: var(--ink-dim); }
+.sl-tiles { display: flex; gap: 10px; justify-content: center; }
+.sl-tile {
+  flex: 1 1 0;
+  max-width: 220px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 8px 10px;
+  border-radius: 16px;
+  border: 2px solid var(--panel-edge);
+  background: radial-gradient(ellipse at 50% 80%, #c6d3ef, #8ea3d2 70%, #6f84b8);
+  color: #1e2440;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+.sl-tile:hover { filter: brightness(1.06); }
+.sl-tile[aria-pressed="true"] { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold), 0 2px 12px rgba(0, 0, 0, 0.4); }
+.sl-tile svg { display: block; }
+.sl-run svg { width: 100%; max-width: 162px; height: auto; }
+.sl-portrait svg { width: 150px; height: 106px; }
+.sl-tile .sub { font-weight: 500; font-size: 0.78rem; color: #2e3658; }
+.sl-tile .best { color: #7a1a1e; font-weight: 700; }
+.sl-go { justify-content: center; }
+.sl-start { min-width: 180px; justify-content: center; }
+.sl-tally { flex-direction: column; gap: 3px; }
+@media (max-width: 560px) {
+  #sledrun .rk-hud .ico svg { width: 18px; height: 18px; }
+  #sledrun .rk-best .lbl { display: none; }
+  .sl-portrait svg { width: 110px; height: 78px; }
+  .sl-tile .sub:not(.best) { display: none; }
+}
+@media (max-height: 460px) {
+  .sl-portrait svg { width: 92px; height: 65px; }
+  .sl-run svg { max-width: 120px; }
+  .sl-tile .sub:not(.best) { display: none; }
+  .sl-sub { margin: 2px; font-size: 0.85rem; }
 }
 
 /* --- at the piano (recital.js): a scene of its own -------------------------------- */

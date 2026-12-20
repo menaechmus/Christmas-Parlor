@@ -40,7 +40,7 @@ initDecor();
 // leaves the rest of the room working.
 const TOYS = ['./room/tree.js', './room/presents.js', './room/fireplace.js', './room/stockings.js', './room/musicbox.js', './room/nutcrackers.js', './room/clocks.js', './room/train.js', './room/bookcase.js', './room/globe.js', './room/table.js', './room/dog.js', './room/cat.js',
   './room/gingerbread.js', './room/critters.js', './outside/outside.js', './outside/snowman.js', './outside/play.js', './room/teddies.js',
-  './outside/town.js', './outside/santa.js', './outside/postclock.js', './room/painting.js', './outside/pond.js', './outside/scenery.js', './outside/house.js', './outside/gallery.js', './outside/skate.js', './room/calendar.js', './room/piano.js', './room/recital.js'];
+  './outside/town.js', './outside/santa.js', './outside/postclock.js', './room/painting.js', './outside/pond.js', './outside/scenery.js', './outside/house.js', './outside/gallery.js', './outside/skate.js', './outside/sled.js', './room/calendar.js', './room/piano.js', './room/recital.js'];
 
 // Each SVG is drawn once over a margin wider than the screen and kept on the
 // graphics card; turning just slides it (a CSS transform), so nothing is
@@ -203,6 +203,29 @@ window.__xmas = {
       if (p.get('fall')) { Object.assign(me, { state: 'fall', st: 0, thumped: false }); step(Number(p.get('st') || 1)); }
       else if (p.get('trick')) { k.trick(p.get('trick')); step(Number(p.get('st') || 0.3)); }
       else step(Number(p.get('st') || 0.05));
+    },
+    // The sledding race (&course=easy|hard, &who=sled|toboggan; &pick=0 stays at the card;
+    // &at= metres down the run, &x= off its middle, &v= speed, &st= seconds on;
+    // &event=crash|air|finish; &steer=-1|1 held; &quiet=1 clears the big words, for a screenshot).
+    async sledrun(p) {
+      await this.outside();
+      const m = await import('./outside/sled.js');
+      const k = m.sledApi;
+      k.start();
+      for (let i = 0; i < 10; i++) { step(0.1); await new Promise(r => setTimeout(r, 20)); }
+      await k.ready();
+      if (p.get('pick') === '0') { step(0.05); return; }
+      k.begin(p.get('course') || 'easy', p.get('who') || 'sled');
+      step(3.2);
+      if (p.get('at') != null) k.place(Number(p.get('at')), Number(p.get('x') || 0), Number(p.get('v') || 12));
+      if (p.get('steer')) k.keys[Number(p.get('steer')) < 0 ? 'left' : 'right'] = true;
+      const ev = p.get('event');
+      if (ev === 'crash') { k.me.v = 10; k.me.state = 'ride'; k.course.solids.push({ kind: 'rock', z: k.me.z + 1.2, x: k.me.x, r: 0.75, h: 0.7, item: {} }); k.course.solids.sort((a, b) => a.z - b.z); }
+      if (ev === 'air') { Object.assign(k.me, { air: true, y: 1.4, vy: 2 }); }
+      if (ev === 'finish') k.place(k.course.finish - 2, 0, 12);
+      step(Number(p.get('st') || 0.05));
+      if (p.get('steer')) k.keys.left = k.keys.right = false;
+      if (p.get('quiet')) document.querySelector('#sledrun .rk-call').className = 'rk-call';
     },
     // "What time is it?" at the bridge clock (&tod= minutes after midnight to set).
     async gametime(p) {

@@ -511,5 +511,48 @@ export function playNote(pitch, { x, y, gain = 1, length = 1.6 } = {}) {
   } catch {}
 }
 
+// A steady sound that goes on until stopped: filtered noise looping, its
+// level and pitch set as it runs (the sled's runners hissing on the snow).
+// Returns { set(gain, freq), stop() }; it does nothing until sound is on,
+// and mute silences it through the master level like everything else.
+export const RUNNER = { pitch: 1900, q: 0.7, gain: 0.07 };
+export function loop({ type = 'bandpass', pitch = RUNNER.pitch, q = RUNNER.q } = {}) {
+  let src = null, filter = null, level = null;
+  const start = () => {
+    if (src || !ctx || ctx.state !== 'running') return false;
+    try {
+      src = ctx.createBufferSource();
+      src.buffer = noiseFor(ctx);
+      src.loop = true;
+      filter = ctx.createBiquadFilter();
+      filter.type = type;
+      filter.Q.value = q;
+      filter.frequency.value = pitch;
+      level = ctx.createGain();
+      level.gain.value = 0;
+      src.connect(filter).connect(level).connect(master);
+      src.start();
+      played.loop = (played.loop || 0) + 1;
+    } catch { src = null; return false; }
+    return true;
+  };
+  return {
+    set(gain, freq) {
+      if (!src && (gain <= 0.0005 || !start())) return;
+      const t = ctx.currentTime;
+      level.gain.setTargetAtTime(Math.max(0, gain), t, 0.06);
+      if (freq) filter.frequency.setTargetAtTime(freq, t, 0.08);
+    },
+    stop() {
+      if (!src) return;
+      const s = src, l = level;
+      src = filter = level = null;
+      try { l.gain.setTargetAtTime(0, ctx.currentTime, 0.05); s.stop(ctx.currentTime + 0.3); } catch {}
+      setTimeout(() => { try { l.disconnect(); } catch {} }, 600);
+    },
+    get on() { return !!src; },
+  };
+}
+
 // For music.js and the clocks: the raw ingredients.
 export const synth = { tone, burst, bell, piano, slurp, placeOf };
