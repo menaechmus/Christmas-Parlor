@@ -372,27 +372,33 @@ function makeSkater(key) {
   return k;
 }
 
-function dropSkater(k) {
-  if (!k) return;
-  k.fig.root.remove();
-  k.shadow.remove();
-  k.trailNode.remove();
-}
-
-function resetScene() {
-  dropSkater(me); dropSkater(pal);
-  me = null;
-  pal = makeSkater(who === 'red' ? 'blue' : 'red');
-  pal.phi = 2.2; pal.nextJump = 6; pal.go = 1;
-  placePal(0);
+// Takes every skater off the ice (figures, shadows and trails), and the
+// puffs, sparkles and points still floating, so nothing from a run before
+// is left behind, frozen where it stopped.
+function clearSkaters() {
+  els.actors.replaceChildren();
+  els.shadows.replaceChildren();
+  els.trails.replaceChildren();
+  me = pal = null;
   for (const p of fx.splice(0)) p.node.remove();
 }
 
-function addPlayer() {
-  dropSkater(pal);
+function addPal() {
   pal = makeSkater(who === 'red' ? 'blue' : 'red');
-  pal.phi = 2.2; pal.nextJump = 7; pal.go = 1;
+  pal.phi = 2.2; pal.nextJump = 6; pal.go = 1;
   placePal(0);
+}
+
+// Opening the scene: only the other skater on the ice, behind the card.
+function resetScene() {
+  clearSkaters();
+  addPal();
+}
+
+// A run starting (or Play again): a fresh pair of skaters.
+function addPlayer() {
+  clearSkaters();
+  addPal();
   me = makeSkater(who);
   Object.assign(me, { x: 0, z: -2.6, vx: 0, vz: 0, th: 0 });
 }
@@ -437,8 +443,7 @@ export function exit() {
     document.body.classList.remove('skating');
     for (const k in keys) keys[k] = false;
     finger = null;
-    dropSkater(me); dropSkater(pal);
-    me = pal = null;
+    clearSkaters();
     run = null;
     after(0.05, () => { $('fade').classList.remove('on'); busy = false; });
     play('swoosh', { gain: 0.35 });
