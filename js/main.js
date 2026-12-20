@@ -81,24 +81,54 @@ onAnyInput(() => {
   if (!greeted) greeted = true;
 });
 
+// The splash (index.html) covers the page until the first frame is drawn:
+// before then the SVGs have no size yet and show as a small square.
+const splash = $('splash');
+const SPLASH_LINES = ['Lighting the fire…', 'Hanging the stockings…', 'Winding the clocks…', 'Trimming the tree…', 'Shoveling the path…', 'Putting the kettle on…'];
+function splashProgress(done) {
+  if (!splash) return;
+  splash.style.setProperty('--p', (0.04 + 0.96 * done / TOYS.length).toFixed(3));
+  const line = SPLASH_LINES[Math.min(SPLASH_LINES.length - 1, Math.floor(done / TOYS.length * SPLASH_LINES.length))];
+  const msg = $('splash-msg');
+  if (msg && msg.textContent !== line && !splash.classList.contains('failed')) msg.textContent = line;
+}
+function hideSplash() {
+  return new Promise(resolve => {
+    if (!splash) return resolve();
+    // The dev driver pages run the parlor in an iframe: no splash in their shots.
+    if (window.top !== window) { splash.remove(); return resolve(); }
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      let gone = false;
+      const done = () => { if (!gone) { gone = true; splash.remove(); resolve(); } };
+      splash.addEventListener('transitionend', e => { if (e.target === splash) done(); });
+      setTimeout(done, 1000);
+      splash.classList.add('gone');
+    }));
+  });
+}
+
 async function loadToys() {
-  for (const path of TOYS) {
+  for (const [i, path] of TOYS.entries()) {
     try {
       const mod = await import(path);
       mod.init?.();
     } catch (error) {
       console.error(`${path}:`, error);
     }
+    splashProgress(i + 1);
   }
 }
 
+splashProgress(0);
 await loadToys();
 startLoop();
 document.body.classList.add('ready');
-if (!localStorage.getItem('christmas-parlor.seen')) {
-  toast('Tap anything to play · drag to look around', 5);
-  try { localStorage.setItem('christmas-parlor.seen', '1'); } catch {}
-}
+hideSplash().then(() => {
+  if (!localStorage.getItem('christmas-parlor.seen')) {
+    toast('Tap anything to play · drag to look around', 5);
+    try { localStorage.setItem('christmas-parlor.seen', '1'); } catch {}
+  }
+});
 
 // For the driver pages in dev/ (and the curious).
 window.__xmas = {
