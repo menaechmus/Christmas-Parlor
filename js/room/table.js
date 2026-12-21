@@ -249,8 +249,9 @@ function cake(u) {
 
 function candle(u) {
   const { node } = place(u, TAPER(18), ON - 6);
-  const tip = wallPoint(W, u, TOP + 23, ON - 6);
-  const f = flame(root, tip.x, tip.y, tip.k, { size: 0.9, glow: 8, light: 140 });
+  // The taper is drawn FOOD-scaled by place(), so its wick top is 23 * FOOD cm up.
+  const tip = wallPoint(W, u, TOP + 23 * FOOD, ON - 6);
+  const f = flame(root, tip.x, tip.y, tip.k, { size: 0.9 * FOOD, glow: 8 / FOOD, light: 140 });
   hit(node, { label: 'Candle: blow it out or light it', size: 10, closeup, tap: () => { f.lit = !f.lit; if (!f.lit) emit('smoke', tip.x, tip.y, 4, { vy: -18, spread: 8 }); play(f.lit ? 'pop' : 'sigh', tip); } });
 }
 
