@@ -150,19 +150,47 @@ export function floorAt(x, y) {
 
 // --- wrapping -----------------------------------------------------------------------
 // Each wrapped group sits at whichever of its copies (shifted by P) is
-// nearest the camera.
+// nearest the camera; and is hidden (visibility) while that copy is out of
+// `reach` of the camera's middle, because the browser repaints and re-layers
+// every group whenever anything changes, seen or not. A group already shown
+// is hidden only past `reach + slack` (the camera is moving: hiding and
+// showing groups at the edges makes the browser redraw them). Its extent, the left
+// and right of what it holds, is measured again every second or so
+// (measureWraps, from main.js), so it follows what moves inside it. (Hidden
+// by visibility, not display, so it can still be measured.)
 const groups = { room: [], world: [] };
+const turn = { room: 0, world: 0 };
+const byNode = new Map();
 export function wrap(node, cx, kind = 'room') {
-  groups[kind].push({ node, cx, off: 0 });
+  const w = { node, cx, off: 0, x0: 0, x1: 0, known: false, hidden: false };
+  groups[kind].push(w);
+  byNode.set(node, w);
   return node;
 }
-export function updateWrap(kind, camCx) {
+// How far a wrapped group is shifted now.
+export const offsetOf = node => byNode.get(node)?.off ?? 0;
+// Measures the next n groups.
+export function measureWraps(kind, n) {
+  const list = groups[kind];
+  for (n = Math.min(n, list.length); n > 0; n--) {
+    const w = list[turn[kind] = (turn[kind] + 1) % list.length];
+    const b = w.node.getBBox();
+    if (b.width || b.height) Object.assign(w, { x0: b.x, x1: b.x + b.width, known: true });
+  }
+}
+export function updateWrap(kind, camCx, reach = Infinity, slack = 0) {
   for (const w of groups[kind]) {
     const off = P * Math.round((camCx - w.cx) / P);
     if (off !== w.off) {
       w.off = off;
       if (off) w.node.setAttribute('transform', `translate(${off} 0)`);
       else w.node.removeAttribute('transform');
+    }
+    const r = w.hidden ? reach : reach + slack;
+    const out = w.known && (w.x1 + off < camCx - r || w.x0 + off > camCx + r);
+    if (out !== w.hidden) {
+      w.hidden = out;
+      w.node.style.visibility = out ? 'hidden' : '';
     }
   }
 }

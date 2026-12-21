@@ -60,8 +60,8 @@ export function initFx(el) {
   ctx = canvas.getContext('2d');
   resize();
   addEventListener('resize', resize);
-  onFrame(update, 40);
-  onFrame(draw, 130);
+  onFrame(update, 40, { every: 'frame' });
+  onFrame(draw, 130, { every: 'frame' });
 }
 
 function update(t, dt) {
@@ -82,10 +82,13 @@ function update(t, dt) {
   }
 }
 
+let blank = false;   // nothing drawn since the last clear
 function draw() {
+  if (!parts.length && blank) return;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  if (!parts.length) return;
+  blank = !parts.length;
+  if (blank) return;
   const space = S.mode === 'outside' ? 'world' : 'room';
   const cam = space === 'room' ? { x: roomCam.x, y: roomCam.y, s: roomCam.s } : worldView();
   const k = cam.s * dpr;

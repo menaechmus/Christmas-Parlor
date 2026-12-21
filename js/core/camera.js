@@ -113,6 +113,7 @@ class Camera {
       this.y = lerp(fc.y, tc.y, p) - view.h / 2 / this.s;
     }, {
       ease: ease.inOut,
+      every: 'frame',
       done: () => {
         this.busy = null;
         done?.();
@@ -141,7 +142,7 @@ export const activeCam = () => (S.mode === 'outside' ? yardCam : roomCam);
 
 // Is panorama x (room) on or near the screen? Toys skip drawing when not.
 export function nearView(x, margin = 300) {
-  if (S.mode !== 'room') return false;
+  if (S.mode !== 'room' || S.scene) return false;
   const d = ((x - roomCam.cx) % P + P * 1.5) % P - P / 2;
   return Math.abs(d) < roomCam.w / 2 + margin;
 }
@@ -193,5 +194,5 @@ export function initCameras() {
   onFrame((t, dt) => {
     roomCam.update(dt);
     yardCam.update(dt);
-  }, 5);
+  }, 5, { every: 'frame' });
 }

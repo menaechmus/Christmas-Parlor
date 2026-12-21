@@ -105,7 +105,7 @@ const hudCache = {};
 export function init() {
   yardAction('skate', () => start());
   syncButton();
-  onFrame(update, 46);
+  onFrame(update, 46, { every: 'frame' });
   onTimeChange(() => { if (open) applySky(); });
 }
 
@@ -418,6 +418,7 @@ export function start() {
     root.hidden = false;
     els.fade.classList.remove('on');
     document.body.classList.add('skating');
+    S.scene = 'skating';
     $('fade').classList.remove('on');
     syncSound();
     layout();
@@ -441,6 +442,7 @@ export function exit() {
     open = false;
     root.hidden = true;
     document.body.classList.remove('skating');
+    S.scene = null;
     for (const k in keys) keys[k] = false;
     finger = null;
     clearSkaters();

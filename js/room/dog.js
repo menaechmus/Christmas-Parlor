@@ -4,7 +4,7 @@
 // stretches (a play bow, then a back stretch), shakes, sniffs and paws at its
 // cushion, and lies down again with a sigh. Tap it and it wakes and wags; tap again to pet it.
 
-import { g, f1, rr, pick } from '../core/util.js';
+import { g, f1, rr, pick, setAttr } from '../core/util.js';
 import { S } from '../core/scene.js';
 import { floorXZ } from '../core/pano.js';
 import { onFrame, time, still, reducedMotion } from '../core/loop.js';
@@ -136,12 +136,12 @@ function update(t, dt) {
   if (d.state === 'sleep') {
     show(false);
     const br = Math.sin(t * 1.6);
-    d.breathe.setAttribute('transform', `translate(0 ${(-br * 0.4).toFixed(2)}) scale(1 ${(1 + br * 0.025).toFixed(4)})`);
+    setAttr(d.breathe, 'transform', `translate(0 ${(-br * 0.4).toFixed(2)}) scale(1 ${(1 + br * 0.025).toFixed(4)})`);
     // Lifts its head to watch if something rolls by.
     const look = t - d.look < 2.5 ? Math.sin(Math.min(1, (t - d.look) / 0.4) * Math.PI / 2) : 0;
-    d.head.setAttribute('transform', `rotate(${(-22 * look + br * 0.6).toFixed(2)} -16 -14)`);
-    d.eyeShut.setAttribute('opacity', look > 0.3 ? '0' : '1');
-    d.eyeOpen.setAttribute('opacity', look > 0.3 ? '1' : '0');
+    setAttr(d.head, 'transform', `rotate(${(-22 * look + br * 0.6).toFixed(2)} -16 -14)`);
+    setAttr(d.eyeShut, 'opacity', look > 0.3 ? '0' : '1');
+    setAttr(d.eyeOpen, 'opacity', look > 0.3 ? '1' : '0');
     d.nextSnore -= dt;
     if (d.nextSnore <= 0 && !reducedMotion) {
       d.nextSnore = rr(5, 9);
@@ -156,9 +156,9 @@ function update(t, dt) {
       if (d.twitch.kind === 'paws' && Math.random() < 0.5) play('woof', d.p, { gain: 0.15 });
     }
     const tw = d.twitch && t - d.twitch.at < 1 ? Math.sin((t - d.twitch.at) * 30) * (1 - (t - d.twitch.at)) : 0;
-    d.ear.setAttribute('transform', d.twitch?.kind === 'ear' ? `rotate(${(tw * 14).toFixed(1)} -19 -15)` : '');
-    d.tail.setAttribute('transform', d.twitch?.kind === 'tail' ? `rotate(${(tw * 5).toFixed(1)} 26 4)` : '');
-    d.paws.setAttribute('transform', d.twitch?.kind === 'paws' ? `translate(${(tw * 1.5).toFixed(2)} 0)` : '');
+    setAttr(d.ear, 'transform', d.twitch?.kind === 'ear' ? `rotate(${(tw * 14).toFixed(1)} -19 -15)` : '');
+    setAttr(d.tail, 'transform', d.twitch?.kind === 'tail' ? `rotate(${(tw * 5).toFixed(1)} 26 4)` : '');
+    setAttr(d.paws, 'transform', d.twitch?.kind === 'paws' ? `translate(${(tw * 1.5).toFixed(2)} 0)` : '');
     d.nextWake -= dt;
     if (d.nextWake <= 0 && !reducedMotion) { d.nextWake = rr(60, 120); begin('wake'); }
     return;
@@ -169,10 +169,10 @@ function update(t, dt) {
     if (e < 1.6) {
       show(false);
       const up = ease(seg(e, 0, 0.5));
-      d.head.setAttribute('transform', `rotate(${(-30 * up).toFixed(1)} -16 -14)`);
-      d.eyeShut.setAttribute('opacity', e > 0.4 && e < 1.4 ? '1' : '0');
-      d.eyeOpen.setAttribute('opacity', e > 0.4 && e < 1.4 ? '0' : '1');
-      d.mouth.setAttribute('opacity', (Math.sin(seg(e, 0.4, 1.4) * Math.PI)).toFixed(2));
+      setAttr(d.head, 'transform', `rotate(${(-30 * up).toFixed(1)} -16 -14)`);
+      setAttr(d.eyeShut, 'opacity', e > 0.4 && e < 1.4 ? '1' : '0');
+      setAttr(d.eyeOpen, 'opacity', e > 0.4 && e < 1.4 ? '0' : '1');
+      setAttr(d.mouth, 'opacity', (Math.sin(seg(e, 0.4, 1.4) * Math.PI)).toFixed(2));
       if (!d.yawned && e > 0.4) { d.yawned = true; play('yawn', d.p); }
       return;
     }
@@ -187,7 +187,7 @@ function update(t, dt) {
       head: bow * 18 - back * 10 - sniff * (32 + Math.sin(e * 14) * 4), bow, back, shake, paw,
       shift: sniff * Math.sin(e * 5) * 1.4, wag: Math.sin(t * 9) * 0.5,
     });
-    d.stand.setAttribute('transform', `translate(0 ${(e < 2 ? (1 - seg(e, 1.6, 2)) * 6 : 0).toFixed(1)})`);
+    setAttr(d.stand, 'transform', `translate(0 ${(e < 2 ? (1 - seg(e, 1.6, 2)) * 6 : 0).toFixed(1)})`);
     if (e > 7.2) {
       play('sigh', d.p);
       d.yawned = d.shook = false;
@@ -199,7 +199,7 @@ function update(t, dt) {
     show(true);
     const wagSpeed = d.state === 'pet' ? 18 : 12;
     pose({ head: -12 + Math.sin(t * 2) * 4, wag: Math.sin(t * wagSpeed), mouth: d.state === 'pet' ? 1 : 0.6 });
-    d.stand.setAttribute('transform', `translate(0 ${(d.state === 'pet' ? -Math.abs(Math.sin(e * 8)) * 2 * Math.max(0, 1 - e) : 0).toFixed(1)})`);
+    setAttr(d.stand, 'transform', `translate(0 ${(d.state === 'pet' ? -Math.abs(Math.sin(e * 8)) * 2 * Math.max(0, 1 - e) : 0).toFixed(1)})`);
     if (e > (d.state === 'pet' ? 5 : 6)) { play('sigh', d.p); begin('sleep'); }
   }
 }

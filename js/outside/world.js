@@ -9,11 +9,13 @@
 // periodic (pnoise), waves fit a whole number of times into a period, and
 // scattered details are drawn at each of their copies (copies()).
 
-import { el, g, makeRng, noise1, smoothPath, f1, clamp, mix } from '../core/util.js';
-import { onFrame, still, reducedMotion, time } from '../core/loop.js';
-import { S } from '../core/scene.js';
-import { wrap } from '../core/pano.js';
-import { nearView, yardCam } from '../core/camera.js';
+import { el, g, makeRng, noise1, smoothPath, f1, clamp, mix, setAttr } from '../core/util.js';
+import { onFrame, still, reducedMotion, time, every } from '../core/loop.js';
+import { S, WINDOWS, DOOR } from '../core/scene.js';
+import { twinkle, smokeIn, sway } from '../core/ambient.js';
+import { wrap, wrapNear } from '../core/pano.js';
+import { cullable, cullTo } from '../core/cull.js';
+import { nearView, yardCam, roomCam } from '../core/camera.js';
 import { clockNow, onTimeChange } from '../core/clock.js';
 import { sky, refreshSky, onPath } from '../core/daylight.js';
 
@@ -63,6 +65,7 @@ export function hillY(x) {
 const flames = [];   // lamps that flicker: { glow, pool, reflection, base, seed, gas }
 const clouds = [];
 let halo, moonWrap, moonGroup, shimmer, dayRect, duskRect, starsG, sunWrap, sunDisc, sunGlow, lastMinute = -1;
+const starTw = [[], [], []], farmSmoke = [];   // the twinkling stars, by group; the farmhouse's smoke
 const glowStops = [], cloudStops = [];   // the lamp-glow gradients' stops, faded by day; the clouds', whitened
 
 export function buildWorld(svg) {
@@ -163,14 +166,16 @@ function drawSky(layer) {
     }
   }
   el('path', { d: dim, fill: '#cfd8ff', opacity: 0.75 }, starsG);
-  // The brighter stars twinkle (by CSS, in three groups out of step).
+  // The brighter stars twinkle (ambient.js, in three groups out of step).
   for (let k = 0; k < 3; k++) {
     const parts = bright.split('z').filter((_, i) => i % 3 === k).join('z') + 'z';
-    el('path', { d: parts, fill: '#fff8e8', class: `twinkle t${k}` }, starsG);
+    starTw[k].push(el('path', { d: parts, fill: '#fff8e8' }, starsG));
   }
   // A few with a cross of light.
+  const crosses = g(starsG);
+  starTw[1].push(crosses);
   for (const [x0, y] of [[420, 230], [1320, 236], [860, 120], [1530, 300], [140, 160], [1960, 200], [-200, 260], [2400, 140], [3300, 180], [-1500, 210]]) for (const x of copies(x0)) {
-    g(starsG, { transform: `translate(${x} ${y})`, class: 'twinkle t1' },
+    g(crosses, { transform: `translate(${x} ${y})` },
       `<path d="M0 -7L1 -1L7 0L1 1L0 7L-1 1L-7 0L-1 -1Z" fill="#fffbe8"/><circle r="1.6" fill="#fff"/>`);
   }
   halo = el('circle', { cx: MOON.x, cy: MOON.y, r: 210, fill: 'url(#w-halo)' }, layer);
@@ -397,7 +402,7 @@ function drawFar(layer) {
 
 function drawMid(layer) {
   // A farmhouse and barn on the rise, seen through window L.
-  g(layer, { transform: 'translate(70 0)' }, `
+  const farm = g(layer, { transform: 'translate(70 0)' }, `
     <path d="M300 412 l0 -20 l20 -16 l20 16 l0 20z" fill="#5a4a52"/>
     <path d="M296 394 l24 -20 l24 20 l-4 3 l-20 -16 l-20 16z" fill="#e8eefc"/>
     <rect x="328" y="372" width="6" height="12" fill="#3f3338"/>
@@ -406,6 +411,7 @@ function drawMid(layer) {
     <path d="M342 397 l18 -15 l18 15 l-3 2 l-15 -12 l-15 12z" fill="#e8eefc"/>
     <rect x="356" y="400" width="8" height="12" fill="#3a1714"/>
     <path d="M331 370 q-6 -12 2 -22 q8 -10 2 -22" fill="none" stroke="#9aa6c8" stroke-width="3" opacity=".35" class="smoke"/>`);
+  farmSmoke.push(...smokeIn(farm));
   el('circle', { cx: 388, cy: 402, r: 26, fill: 'url(#w-pool)', opacity: 0.5 }, layer);
   // The town across the creek (town.js), its feet hidden by the bank.
   S.world.town = g(layer, { id: 'W-town' });
@@ -706,9 +712,12 @@ function woodshed(layer, x, y) {
 const flick = noise1(42);
 // Is world x on screen, or nearly (in the room, through the windows)?
 function seen(x, margin) {
+  if (S.scene) return false;
   if (S.mode === 'outside') return x > yardCam.x - margin && x < yardCam.x + yardCam.w + margin;
   return nearView(x, margin);
 }
+// Can any of the sky be seen: from the yard, or through a window or the door?
+const skySeen = () => S.mode === 'outside' || WINDOWS.some(w => seen(w.cx, w.box.w / 2 + 20)) || seen(DOOR.cx, DOOR.box.w / 2 + 20);
 
 // --- day and night ----------------------------------------------------------------------------------
 // Once a minute (and at once when the time is set at the bridge clock): the
@@ -753,9 +762,14 @@ function update(t, dt) {
   // The sky moves on once a minute.
   if (Math.floor(clockNow().getTime() / 60000) !== lastMinute) applySky();
   if (still) t = 10;
+  // The stars twinkle and the farmhouse smoke sways, ten times a second, while seen.
+  if (every(6)) {
+    if (starsG.getAttribute('display') !== 'none' && skySeen()) twinkle(starTw, t);
+    if (seen(401, 60)) sway(farmSmoke, t);
+  }
   // A third of the frame rate is plenty for a gas flicker, and spares redrawing;
   // and only the lamps that can be seen.
-  const flickerNow = time.frame % 3 === 0;
+  const flickerNow = every(3);
   for (const lamp of flames) {
     if (!flickerNow) break;
     if (!seen(lamp.cx, 120)) continue;
@@ -770,7 +784,7 @@ function update(t, dt) {
   // Clouds drift; one passing the moon dims its halo.
   // They drift slowly, so a move every third frame is plenty (and each move repaints).
   let cover = 0;
-  const moveNow = time.frame % 3 === 1;
+  const moveNow = every(3);
   for (const c of clouds) {
     if (!reducedMotion) c.x += c.speed * dt;
     if (c.x >= 3600) c.x -= PERIOD;
@@ -784,8 +798,9 @@ function update(t, dt) {
   }
   // The moon is seen through window L and from the yard.
   if (!seen(MOON.x, 260)) return;
-  halo.setAttribute('opacity', (1 - cover * 0.65).toFixed(3));
-  moonGroup.setAttribute('opacity', (1 - cover * 0.35).toFixed(3));
+  setAttr(halo, 'opacity', (1 - cover * 0.65).toFixed(3));
+  setAttr(moonGroup, 'opacity', (1 - cover * 0.35).toFixed(3));
+  if (!moveNow) return;
   shimmer.setAttribute('transform', `translate(${(MOON.x - HOME.x + Math.sin(t * 1.3) * 2).toFixed(2)} 0)`);
   shimmer.setAttribute('opacity', ((0.75 + 0.25 * Math.sin(t * 2.3)) * (1 - cover * 0.7)).toFixed(3));
 }
@@ -794,3 +809,37 @@ export const moonCover = () => {
   const o = Number(halo?.getAttribute('opacity') ?? 1);
   return (1 - o) / 0.65;
 };
+
+// --- hiding what can't be seen (cull.js) ----------------------------------------------------------
+// Once every toy is drawn: the parts of the still layers. Wide groups are
+// split into their own parts. The sky, and the layers where things fly or
+// slide about (Santa, the sledders and skaters, the snowmen, snowballs, the
+// window visitors), are never hidden.
+export function cullOutdoors() {
+  const take = (layer, node, depth) => {
+    for (const kid of node.children) {
+      if (kid.id === 'W-santa') continue;
+      const b = kid.getBBox();
+      if (depth < 2 && kid.children.length > 1 && b.width > 1200) take(layer, kid, depth + 1);
+      else cullable([kid], layer);
+    }
+  };
+  for (const name of ['far', 'mid', 'creek', 'yard', 'bridge', 'house']) take(S.world[name], S.world[name], 0);
+}
+
+// Each frame: what can be seen of the outdoor picture. In the yard, the
+// screen and a margin; in the parlor, only what lies behind a window or the
+// door in view (the picture moves with the room's camera there). `slack`:
+// see cull.js.
+export function cullOutdoorsTo(margin, slack) {
+  if (S.scene) return;
+  if (S.tabbing) return cullTo(null);
+  if (S.mode === 'outside') return cullTo([[yardCam.x - margin, yardCam.x + yardCam.w + margin]], slack);
+  const spans = [];
+  for (const o of [...WINDOWS, DOOR]) {
+    if (!nearView(o.cx, o.box.w / 2 + margin)) continue;
+    const x = wrapNear(o.cx, roomCam.cx) - o.cx + o.box.x;
+    spans.push([x - 30, x + o.box.w + 30]);
+  }
+  cullTo(spans, slack);
+}

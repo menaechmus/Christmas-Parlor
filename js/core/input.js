@@ -71,6 +71,7 @@ function tapOn(node, pt, info = {}) {
 }
 
 function onDown(e) {
+  S.tabbing = false;
   if (!e.isPrimary && pointers.size === 0) return;
   tapListeners.forEach(fn => fn());
   pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -172,6 +173,7 @@ const keyListeners = [];
 export function onKey(fn) { keyListeners.push(fn); }
 
 function onKeyDown(e) {
+  if (e.key === 'Tab') S.tabbing = true;
   // The book reader, the pond game (skate.js), the sledding race (sled.js) and the piano (recital.js) take the keys for themselves.
   if (['reading', 'skating', 'sledding', 'recital'].some(c => document.body.classList.contains(c))) return;
   if (e.target.closest?.('input, textarea, select, dialog')) return;

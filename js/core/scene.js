@@ -11,6 +11,8 @@ export const S = {
   world: {},             // outdoor layers by name (see world.js)
   windows: [],
   focus: null,           // the close-up being shown, if any
+  tabbing: false,        // stepping through the toys with the Tab key (nothing is hidden off screen then)
+  scene: null,           // the scene filling the screen, if any: 'recital' | 'skating' | 'sledding' (the parlor and yard are hidden)
   bulbs: [],             // little lights on garlands and wreaths (see decor.js)
 };
 

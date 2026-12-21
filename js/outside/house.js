@@ -15,12 +15,13 @@
 
 import { g, f1, makeRng, noise1, clamp, smoothPath, setAttr } from '../core/util.js';
 import { S } from '../core/scene.js';
-import { onFrame, still, reducedMotion, time } from '../core/loop.js';
+import { onFrame, still, reducedMotion, every } from '../core/loop.js';
 import { yardCam } from '../core/camera.js';
 import { hit } from '../core/input.js';
 import { store } from '../core/store.js';
 import { level, SCHEMES, lightsPower } from '../room/lights.js';
 import { goInside } from './outside.js';
+import { smokeIn, sway } from '../core/ambient.js';
 import { plantIn } from './scenery.js';
 
 const SNOW = '#eef3fd';
@@ -41,6 +42,7 @@ const FRONT = FLOOR + PORCH.y;       // the porch floor's front edge
 const FOOT = GROUND + PORCH.y;       // the snow at the foot of the porch
 const STEP = { rise: 34 / 3, tread: 5 };
 const STEPS_FOOT = FRONT + 3 * STEP.rise + 2 * STEP.tread;
+let chimneySmoke = [];   // its smoke's paths, swayed by ambient.js
 // The chimney: its firebox out w from the gable end, d0..d1 along it; the stack sx0..sx1 out, s0..s1 along.
 const CHIMNEY = { d0: 0.6, d1: 0.88, s0: 0.66, s1: 0.82, w: 56, sx0: 12, sx1: 44, sh: 140, st: 178, top: 372 };
 
@@ -188,7 +190,7 @@ function chimney() {
   const cap = box(sx0 - 3, sx1 + 3, top, top + 8, s0 - 0.02, s1 + 0.02);
   const capTop = poly([at(sx0 - 3, top + 8, s0 - 0.02), at(sx1 + 3, top + 8, s0 - 0.02), at(sx1 + 3, top + 8, s1 + 0.02), at(sx0 - 3, top + 8, s1 + 0.02)]);
   const [mx, my] = at((sx0 + sx1) / 2, top + 12, (s0 + s1) / 2);
-  add(`<g class="chimney">
+  chimneySmoke = smokeIn(add(`<g class="chimney">
     <path d="${base.right}" fill="#474c5e"/><path d="${base.front}" fill="#5d6276"/>
     <path d="${shoulderR}" fill="#525769"/><path d="${shoulder}" fill="#6c7184"/>
     <path d="M${xy(at(0, sh, d0))}L${xy(at(w, sh, d0))}L${xy(at(sx1, st, s0))}L${xy(at(sx0, st, s0))}Z" fill="${SNOW}" opacity=".55"/>
@@ -198,7 +200,7 @@ function chimney() {
     <path d="M${xy(at(sx0 - 4, top + 8, s0 - 0.02))}q${f1((sx1 - sx0 + 8) / 2)} -6 ${sx1 - sx0 + 8} 0" fill="${SNOW}"/>
     <path class="smoke" d="M${f1(mx)} ${f1(my)}q-8 -14 2 -26q10 -12 0 -26q-8 -10 4 -22" fill="none" stroke="#a7b2d2" stroke-width="6" stroke-linecap="round" opacity=".35"/>
     <path class="smoke" d="M${f1(mx + 4)} ${f1(my - 8)}q9 -12 0 -24q-8 -12 3 -24" fill="none" stroke="#c3cce6" stroke-width="3.5" stroke-linecap="round" opacity=".3"/>
-  </g>`);
+  </g>`));
 }
 
 // --- the front wall -------------------------------------------------------------------------------------------
@@ -640,7 +642,7 @@ const flick = noise1(77);
 function update(t, dt) {
   if (!bulbs.length) collectBulbs();
   // The lamps inside: faded while the house is in view, else set at once.
-  const seen = S.mode === 'outside' && yardCam.x <= XR + SIDE.x + 40;
+  const seen = S.mode === 'outside' && !S.scene && yardCam.x <= XR + SIDE.x + 40;
   const target = store.lamps ? 0 : 0.72;
   dark = seen && dark >= 0 ? dark + (target - dark) * clamp(dt * 3, 0, 1) : target;
   if (Math.abs(dark - target) < 0.004) dark = target;
@@ -661,7 +663,8 @@ function update(t, dt) {
     if (v !== b.level) { b.level = v; b.lit.setAttribute('opacity', v.toFixed(2)); }
   }
   lastKey = key;
-  if (time.frame % 3) return;
+  if (every(6)) sway(chimneySmoke, t);
+  if (!every(3)) return;
   for (const f of flames) {
     const k = f.candle
       ? 0.8 + 0.14 * flick(t * 5 + f.seed) + 0.06 * flick(t * 17 + f.seed)

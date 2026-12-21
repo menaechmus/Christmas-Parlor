@@ -59,7 +59,7 @@ export function throwAt(pt) {
     const y = from.y + (pt.y - from.y) * q - Math.sin(q * Math.PI) * 140;
     ball.setAttribute('cx', f1(x)); ball.setAttribute('cy', f1(y));
     ball.setAttribute('r', f1(14 - q * 9));
-  }, { done: () => { ball.remove(); land(pt); } });
+  }, { every: 'frame', done: () => { ball.remove(); land(pt); } });   // thrown by you: smooth
 }
 
 function land(pt) {

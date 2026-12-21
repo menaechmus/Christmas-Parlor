@@ -282,17 +282,17 @@ function update(t, dt) {
   const fuel = fire.logs.reduce((s, l) => s + (1 - l.char), 0);
   const target = clamp(0.08 + fuel * 0.28, 0.08, 1);
   fire.level += (target - fire.level) * clamp(dt * 0.25, 0, 1);
+  // Animate (and char the logs' look) only when the fireplace is near the view.
+  const near = S.mode === 'room' && !S.scene && Math.abs(wrapNear(center.x, roomCam.cx) - roomCam.cx) < roomCam.w;
   for (const log of [...fire.logs]) {
     log.char += dt / 240 * (0.4 + fire.level);
     if (log.char >= 1.15) {
       log.node.remove();
       fire.logs.splice(fire.logs.indexOf(log), 1);
       fire.logs.forEach((l, i) => l.node.setAttribute('transform', `translate(${SLOTS[i][0]} ${SLOTS[i][1]}) rotate(${SLOTS[i][2]})`));
-    } else paintLog(log);
+    } else if (near) paintLog(log);
   }
-  // Animate only when the fireplace is near the view.
-  const near = Math.abs(wrapNear(center.x, roomCam.cx) - roomCam.cx) < roomCam.w;
-  if (!near || S.mode !== 'room') return;
+  if (!near) return;
   const tt = still ? 5 : t;
   const level = reducedMotion ? fire.level * 0.8 : fire.level;
   flames.forEach((f, i) => f.setAttribute('d', flamePath(tt, i, level)));

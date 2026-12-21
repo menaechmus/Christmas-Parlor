@@ -4,9 +4,9 @@
 
 import { noise1, clamp, params, makeRng } from '../core/util.js';
 import { onFrame, still, reducedMotion } from '../core/loop.js';
-import { S, WINDOWS } from '../core/scene.js';
+import { S, WINDOWS, DOOR } from '../core/scene.js';
 import { view, worldView } from '../core/camera.js';
-import { wallPoint } from '../core/pano.js';
+import { wallPoint, wrapNear } from '../core/pano.js';
 
 const MAX = 720;
 const flakes = [];
@@ -63,8 +63,8 @@ export function initSnow(el) {
     spawn(f, w, false);
     flakes.push(f);
   }
-  onFrame(update, 30);
-  onFrame(draw, 120);
+  onFrame(update, 30, { every: 'frame' });
+  onFrame(draw, 120, { every: 'frame' });
 }
 
 let lastView = null;
@@ -117,15 +117,34 @@ function drawSills() {
   }
 }
 
+// Indoors the snow shows only through the windows and the door (the room is
+// drawn over it): the screen boxes of those in view, or null outdoors.
+function openings(w) {
+  if (S.mode === 'outside') return null;
+  const boxes = [];
+  for (const o of [...WINDOWS, S.doorOpen ? DOOR : DOOR.glass]) {
+    const x = (wrapNear(o.cx, w.x + view.w / w.s / 2) - o.cx + o.box.x - w.x) * w.s;
+    const box = [x - 10, (o.box.y - w.y) * w.s - 10, x + o.box.w * w.s + 10, (o.box.y + o.box.h - w.y) * w.s + 10];
+    if (box[2] > 0 && box[0] < view.w && box[3] > 0 && box[1] < view.h) boxes.push(box);
+  }
+  return boxes;
+}
+
+let blank = false;   // nothing drawn since the last clear
 function draw() {
   const w = worldView();
+  const boxes = S.scene ? [] : openings(w);
+  if (boxes && !boxes.length && blank) return;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, view.w, view.h);
+  blank = !!boxes && !boxes.length;
+  if (blank) return;
   const count = Math.round(MAX * weather.intensity);
   for (let i = 0; i < count; i++) {
     const f = flakes[i];
     const sx = (f.x - w.x) * w.s, sy = (f.y - w.y) * w.s;
     if (sx < -10 || sy < -10 || sx > view.w + 10 || sy > view.h + 10) continue;
+    if (boxes && !boxes.some(b => sx > b[0] && sx < b[2] && sy > b[1] && sy < b[3])) continue;
     const size = (1.2 + 3.2 * f.z) * Math.max(0.7, w.s);
     ctx.globalAlpha = 0.35 + 0.6 * f.z;
     ctx.drawImage(sprite, sx - size, sy - size, size * 2, size * 2);

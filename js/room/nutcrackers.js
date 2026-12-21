@@ -3,7 +3,7 @@
 // in place, march in time whenever the music box plays, and crack a nut
 // when tapped.
 
-import { g, f1, rr, pick } from '../core/util.js';
+import { g, f1, rr, pick, setAttr } from '../core/util.js';
 import { wallPoint, wallMatrix, at } from '../core/pano.js';
 import { onFrame, still, reducedMotion, time } from '../core/loop.js';
 import { hit } from '../core/input.js';
@@ -101,10 +101,10 @@ function update(t, dt) {
     // Blinks and glances.
     n.nextBlink -= dt;
     if (n.nextBlink <= 0) { n.nextBlink = rr(2.5, 6); n.blinkT = 0.14; }
-    if (n.blinkT > 0) { n.blinkT -= dt; n.lids.setAttribute('opacity', n.blinkT > 0 ? '1' : '0'); }
+    if (n.blinkT > 0) { n.blinkT -= dt; setAttr(n.lids, 'opacity', n.blinkT > 0 ? '1' : '0'); }
     if (Math.random() < dt * 0.25) n.glanceTo = pick([-1.1, 0, 0, 1.1]);
     n.glance += (n.glanceTo - n.glance) * Math.min(1, dt * 8);
-    n.pupils.setAttribute('transform', `translate(${n.glance.toFixed(2)} 0)`);
+    setAttr(n.pupils, 'transform', `translate(${n.glance.toFixed(2)} 0)`);
     // A salute or a little march now and then.
     n.nextAct -= dt;
     if (n.nextAct <= 0 && !n.act && !reducedMotion) {
@@ -125,17 +125,17 @@ function update(t, dt) {
       else if (n.act === 'salute') { const s = e < 0.4 ? e / 0.4 : e > 1.8 ? Math.max(0, 1 - (e - 1.8) / 0.4) : 1; armR = -150 * s; if (e > 2.2) n.act = null; }
       else if (n.act === 'drum') { armR = Math.abs(Math.sin(e * 14)) * -35; armL = Math.abs(Math.sin(e * 14 + 1.6)) * 30; if (e > 2.4) n.act = null; }
     }
-    n.legL.setAttribute('transform', `rotate(${legA.toFixed(1)} -4.5 -38)`);
-    n.legR.setAttribute('transform', `rotate(${(-legA).toFixed(1)} 4.5 -38)`);
-    n.body.setAttribute('transform', `translate(0 ${bob.toFixed(2)})`);
-    n.armR.setAttribute('transform', `rotate(${armR.toFixed(1)} 13 -61)`);
-    n.armL.setAttribute('transform', `rotate(${armL.toFixed(1)} -13 -61)`);
-    n.plume.setAttribute('transform', `rotate(${(Math.sin(t * 2 + n.x) * 4 + legA * 0.3).toFixed(1)} 2 -95)`);
+    setAttr(n.legL, 'transform', `rotate(${legA.toFixed(1)} -4.5 -38)`);
+    setAttr(n.legR, 'transform', `rotate(${(-legA).toFixed(1)} 4.5 -38)`);
+    setAttr(n.body, 'transform', `translate(0 ${bob.toFixed(2)})`);
+    setAttr(n.armR, 'transform', `rotate(${armR.toFixed(1)} 13 -61)`);
+    setAttr(n.armL, 'transform', `rotate(${armL.toFixed(1)} -13 -61)`);
+    setAttr(n.plume, 'transform', `rotate(${(Math.sin(t * 2 + n.x) * 4 + legA * 0.3).toFixed(1)} 2 -95)`);
     // Cracking a nut: the jaw drops, then snaps shut.
     if (n.crack >= 0) {
       const e = t - n.crack;
       const open = e < 0.25 ? e / 0.25 : e < 0.32 ? 1 - (e - 0.25) / 0.07 : 0;
-      n.jaw.setAttribute('transform', `translate(0 ${(open * 4).toFixed(2)})`);
+      setAttr(n.jaw, 'transform', `translate(0 ${(open * 4).toFixed(2)})`);
       if (e >= 0.32 && !n.cracked) {
         n.cracked = true;
         emit('crumb', n.x, n.y, 10, { spread: 120, vy: -150, color: '#8a5a30' });

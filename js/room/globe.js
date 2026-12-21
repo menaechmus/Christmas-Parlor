@@ -8,7 +8,7 @@
 import { g, f1, clamp } from '../core/util.js';
 import { S } from '../core/scene.js';
 import { wallPoint, at } from '../core/pano.js';
-import { onFrame, time, still } from '../core/loop.js';
+import { onFrame, time, still, every } from '../core/loop.js';
 import { hit } from '../core/input.js';
 import { roomCam } from '../core/camera.js';
 import { play } from '../core/sound.js';
@@ -213,7 +213,7 @@ function drawGlobe() {
 
 const nowMs = () => (practice ? practice.start + (time.t - practice.t0) * 3600e3 : clockNow().getTime());
 
-let frame = 0;
+const drawn = { lon: Infinity, lat: 0 };   // where it was last drawn turned to
 function update(t, dt) {
   const santa = santaAt(nowMs());
   if (practice && santa.phase === 'after') practice = null;
@@ -233,11 +233,15 @@ function update(t, dt) {
       view.lat += (42 - view.lat) * Math.min(1, dt);
     }
   }
-  // Redraw only when the globe is near the view.
+  // Redraw only when the globe is near the view, in the room, and has turned
+  // enough to show (a degree is about half a pixel at its size on the shelf;
+  // it rebuilds a long coastline path); in close-up on every tick.
   const x = Number(node.dataset.x);
-  const near = Math.abs(((x - roomCam.cx + 9000) % 6000) - 3000) < roomCam.w;
-  if (!near && S.focus?.id !== 'globe') return;
-  if (++frame % 2 && !S.focus) return;
+  const near = S.mode === 'room' && !S.scene && Math.abs(((x - roomCam.cx + 9000) % 6000) - 3000) < roomCam.w;
+  const shown = S.focus?.id === 'globe';
+  if (!near && !shown) return;
+  if (!shown && (!every(2) || Math.abs(view.lon - drawn.lon) + Math.abs(view.lat - drawn.lat) < 1)) return;
+  drawn.lon = view.lon; drawn.lat = view.lat;
   drawGlobe();
   const [mx, my, vis] = project(santa.lat, santa.lon);
   marker.setAttribute('transform', `translate(${mx.toFixed(2)} ${my.toFixed(2)}) scale(${vis ? 1 : 0.0001})`);

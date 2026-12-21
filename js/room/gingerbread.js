@@ -5,7 +5,7 @@
 // decorates a little gumdrop tree. Tap one and it hops and giggles; knock on
 // the door and someone answers.
 
-import { el, g, f1, lerp } from '../core/util.js';
+import { el, g, f1, lerp, setAttr } from '../core/util.js';
 import { at } from '../core/pano.js';
 import { onFrame, time, still, reducedMotion, after, tween } from '../core/loop.js';
 import { hit } from '../core/input.js';
@@ -16,7 +16,7 @@ import { nearView } from '../core/camera.js';
 import { addBulb } from './lights.js';
 
 const X = 3750, D = 352, TABLE_H = 72;
-let base, house, door, winL, folk = [];
+let base, house, door, winL, peeking = '', folk = [];
 
 const PERSON = `
   <g class="legL"><path d="M-.9 -2.4L-1.6 0" stroke="#b5713a" stroke-width="1.5" stroke-linecap="round"/><path d="M-2.1 -.5h1.1" stroke="#fff" stroke-width=".3"/></g>
@@ -135,13 +135,13 @@ function makeFolk(top) {
 // Each routine sets the person's place and pose for time e (seconds) and returns its loop length.
 function walk(p, e, speed = 1) {
   const s = Math.sin(e * 9 * speed) * 28;
-  p.legL.setAttribute('transform', `rotate(${f1(s)} -.9 -2.4)`);
-  p.legR.setAttribute('transform', `rotate(${f1(-s)} .9 -2.4)`);
-  p.armL.setAttribute('transform', `rotate(${f1(-s * 0.6)} -1.4 -4.8)`);
-  p.armR.setAttribute('transform', `rotate(${f1(s * 0.6)} 1.4 -4.8)`);
+  setAttr(p.legL, 'transform', `rotate(${f1(s)} -.9 -2.4)`);
+  setAttr(p.legR, 'transform', `rotate(${f1(-s)} .9 -2.4)`);
+  setAttr(p.armL, 'transform', `rotate(${f1(-s * 0.6)} -1.4 -4.8)`);
+  setAttr(p.armR, 'transform', `rotate(${f1(s * 0.6)} 1.4 -4.8)`);
 }
 function standStill(p) { for (const n of [p.legL, p.legR, p.armL, p.armR]) n.removeAttribute('transform'); }
-function wave(p, e) { standStill(p); p.armR.setAttribute('transform', `rotate(${f1(-120 + Math.sin(e * 12) * 22)} 1.4 -4.8)`); }
+function wave(p, e) { standStill(p); setAttr(p.armR, 'transform', `rotate(${f1(-120 + Math.sin(e * 12) * 22)} 1.4 -4.8)`); }
 const seg = (e, a, b) => Math.max(0, Math.min(1, (e - a) / (b - a)));
 
 function walker(p, e) {
@@ -157,26 +157,28 @@ function walker(p, e) {
 function doorGoer(p, e) {
   const L = 20, m = e % L;
   p.y = 1.5;
-  p.node.setAttribute('opacity', '1');
-  winL.innerHTML = '';
+  setAttr(p.node, 'opacity', '1');
+  let peek = '';
   if (m < 3) { p.x = lerp(12, 0, m / 3); p.dir = -1; walk(p, m); }
-  else if (m < 4) { p.x = 0; standStill(p); const s = seg(m, 3, 4); p.node.setAttribute('opacity', (1 - s).toFixed(2)); door.setAttribute('transform', `translate(-3 0) scale(${(1 - Math.sin(s * Math.PI) * 0.8).toFixed(2)} 1) translate(3 0)`); }
+  else if (m < 4) { p.x = 0; standStill(p); const s = seg(m, 3, 4); setAttr(p.node, 'opacity', (1 - s).toFixed(2)); setAttr(door, 'transform', `translate(-3 0) scale(${(1 - Math.sin(s * Math.PI) * 0.8).toFixed(2)} 1) translate(3 0)`); }
   else if (m < 10) {
-    p.node.setAttribute('opacity', '0');
-    if (m > 5 && m < 9) winL.innerHTML = `<g transform="translate(-8.8 -6.4)"><circle cy="-2.6" r="1.4" fill="#b5713a"/><circle cx="-.5" cy="-2.8" r=".2" fill="#fff"/><circle cx=".5" cy="-2.8" r=".2" fill="#fff"/>
+    setAttr(p.node, 'opacity', '0');
+    if (m > 5 && m < 9) peek = `<g transform="translate(-8.8 -6.4)"><circle cy="-2.6" r="1.4" fill="#b5713a"/><circle cx="-.5" cy="-2.8" r=".2" fill="#fff"/><circle cx=".5" cy="-2.8" r=".2" fill="#fff"/>
       <path d="M1 -1.4l1.6 ${f1(-1 - Math.abs(Math.sin(m * 10)) * 1.4)}" stroke="#b5713a" stroke-width=".9" stroke-linecap="round"/></g>`;
-  } else if (m < 11) { const s = seg(m, 10, 11); p.x = 0; p.node.setAttribute('opacity', s.toFixed(2)); door.setAttribute('transform', `translate(-3 0) scale(${(1 - Math.sin(s * Math.PI) * 0.8).toFixed(2)} 1) translate(3 0)`); standStill(p); }
+  } else if (m < 11) { const s = seg(m, 10, 11); p.x = 0; setAttr(p.node, 'opacity', s.toFixed(2)); setAttr(door, 'transform', `translate(-3 0) scale(${(1 - Math.sin(s * Math.PI) * 0.8).toFixed(2)} 1) translate(3 0)`); standStill(p); }
   else if (m < 14) { door.removeAttribute('transform'); p.x = lerp(0, 12, (m - 11) / 3); p.dir = 1; walk(p, m); }
   else { p.x = 12; standStill(p); }
+  // Waving from the window (rebuilt only when it changes).
+  if (peek !== peeking) { peeking = peek; winL.innerHTML = peek; }
 }
 
 function shoveler(p, e) {
   p.x = -12; p.y = 5; p.dir = -1;
   const s = Math.sin(e * 4);
   standStill(p);
-  p.armR.setAttribute('transform', `rotate(${f1(20 + s * 30)} 1.4 -4.8)`);
-  p.armL.setAttribute('transform', `rotate(${f1(-10 + s * 20)} -1.4 -4.8)`);
-  p.prop.setAttribute('transform', `rotate(${f1(s * 25)} 1.4 -4.8)`);
+  setAttr(p.armR, 'transform', `rotate(${f1(20 + s * 30)} 1.4 -4.8)`);
+  setAttr(p.armL, 'transform', `rotate(${f1(-10 + s * 20)} -1.4 -4.8)`);
+  setAttr(p.prop, 'transform', `rotate(${f1(s * 25)} 1.4 -4.8)`);
   if (!still && Math.sin(e * 4) > 0.97 && Math.random() < 0.3) emit('puff', base.x + (p.x - 6) * base.k, base.y + 3 * base.k, 2, { spread: 15, vy: -30, scale: base.k / 6 });
 }
 
@@ -190,7 +192,7 @@ function roofer(p, e) {
     const s = seg(m, 8, 10);
     p.x = lerp(1, 20, s); p.y = s < 0.9 ? slope(p.x) + 0.6 : lerp(slope(18), 3, (s - 0.9) / 0.1); p.dir = 1; standStill(p);
     p.prop.innerHTML = '<path d="M-3 .4h6M-2.4 .4v-1M2.4 .4v-1" stroke="#c1272d" stroke-width=".6"/>';
-    p.armL.setAttribute('transform', 'rotate(-140 -1.4 -4.8)'); p.armR.setAttribute('transform', 'rotate(140 1.4 -4.8)');
+    setAttr(p.armL, 'transform', 'rotate(-140 -1.4 -4.8)'); setAttr(p.armR, 'transform', 'rotate(140 1.4 -4.8)');
     if (s > 0.92 && !p.landed) { p.landed = true; play('giggle', base); emit('puff', base.x + 22 * base.k, base.y + 2 * base.k, 6, { spread: 30, vy: -40, scale: base.k / 5 }); }
   } else if (m < 18) { p.landed = false; p.prop.innerHTML = ''; const s = seg(m, 10, 18); p.x = lerp(22, -17, s); p.y = 3 + Math.sin(s * Math.PI) * 2; p.dir = -1; walk(p, m); }
   else if (m < 24) { p.x = -17; p.y = lerp(3, -16, seg(m, 18, 24)); p.dir = 1; walk(p, m, 0.5); }
@@ -201,8 +203,8 @@ function decorator(p, e) {
   const L = 14, m = e % L;
   p.y = 3.5; p.dir = -1;
   const star = house.querySelector('.treeStar');
-  if (m < 2) { p.x = 27; standStill(p); star.setAttribute('opacity', '0'); }
-  else if (m < 3.2) { p.x = 26; const h = Math.sin(seg(m, 2, 3.2) * Math.PI); p.y = 3.5 - h * 4; standStill(p); p.armR.setAttribute('transform', 'rotate(-150 1.4 -4.8)'); if (m > 2.6) star.setAttribute('opacity', '1'); }
+  if (m < 2) { p.x = 27; standStill(p); setAttr(star, 'opacity', '0'); }
+  else if (m < 3.2) { p.x = 26; const h = Math.sin(seg(m, 2, 3.2) * Math.PI); p.y = 3.5 - h * 4; standStill(p); setAttr(p.armR, 'transform', 'rotate(-150 1.4 -4.8)'); if (m > 2.6) setAttr(star, 'opacity', '1'); }
   else if (m < 5) { p.x = lerp(26, 30, seg(m, 3.2, 5)); walk(p, m); p.dir = 1; }
   else if (m < 8) { p.x = 30; p.dir = -1; wave(p, m); }
   else { p.x = 30 - Math.sin(m) * 1; standStill(p); }
@@ -215,7 +217,7 @@ function update(t) {
     const h = t - p.hop;
     const hop = h < 0.7 ? Math.sin((h / 0.7) * Math.PI) * 3 : 0;
     const spin = h < 0.7 ? Math.cos((h / 0.7) * Math.PI * 2) : 1;
-    p.node.setAttribute('transform', `translate(${f1(p.x)} ${f1(p.y - hop)}) scale(${(p.dir * spin).toFixed(2)} 1)`);
+    setAttr(p.node, 'transform', `translate(${f1(p.x)} ${f1(p.y - hop)}) scale(${(p.dir * spin).toFixed(2)} 1)`);
   }
 }
 

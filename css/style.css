@@ -51,7 +51,8 @@ html, body {
 #fade { background: #05060f; opacity: 0; transition: opacity 0.35s; }
 #fade.on { opacity: 1; }
 #room { overflow: hidden; }
-#room.away, body.outside #room-static { visibility: hidden; }
+/* Outdoors the room is left out entirely, so it costs nothing to draw. */
+#room.away, body.outside #room-static { display: none; }
 body.outside #L-outside { display: none; }
 /* Outdoor scenery no window looks out on is only drawn out in the yard. */
 body:not(.outside) #world .yard-only { display: none; }
@@ -63,17 +64,9 @@ body:not(.outside) #world .yard-only { display: none; }
 [data-hit]:focus-visible { filter: drop-shadow(0 0 3px #fff6c0) drop-shadow(0 0 9px #ffcf50); }
 .dragging, .dragging * { cursor: grabbing !important; }
 
-/* Stars and the farmhouse smoke. */
-.twinkle { animation: twinkle 3.2s ease-in-out infinite; }
-.twinkle.t1 { animation-duration: 4.3s; animation-delay: -1.4s; }
-.twinkle.t2 { animation-duration: 2.7s; animation-delay: -0.6s; }
+/* The splash's baubles twinkle. (The outdoor stars, lights and smoke move by
+   script, ambient.js: a running CSS animation repaints the whole picture.) */
 @keyframes twinkle { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
-.smoke { animation: smoke 6s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
-@keyframes smoke { 0%, 100% { transform: skewX(0); } 50% { transform: skewX(-12deg); } }
-.still .twinkle, .still .smoke { animation: none; }
-@media (prefers-reduced-motion: reduce) {
-  .twinkle, .smoke { animation: none; }
-}
 
 /* --- interface ------------------------------------------------------------- */
 #ui { position: fixed; inset: 0; pointer-events: none; }
@@ -628,7 +621,9 @@ body.game #yardbar, body.closeup #gamebar { display: none; }
 #panel .tool:disabled { opacity: 0.45; cursor: default; }
 
 /* --- skating on the pond (skate.js) and sledding (sled.js): scenes of their own ------ */
-body.skating #stage, body.skating #ui, body.sledding #stage, body.sledding #ui { visibility: hidden; }
+/* The parlor and yard are left out entirely behind a scene, not just hidden, so they cost nothing to draw. */
+body.skating #stage, body.sledding #stage { display: none; }
+body.skating #ui, body.sledding #ui { visibility: hidden; }
 #rink, #sledrun {
   position: fixed;
   inset: 0;
@@ -868,7 +863,8 @@ body.skating #stage, body.skating #ui, body.sledding #stage, body.sledding #ui {
 }
 
 /* --- at the piano (recital.js): a scene of its own -------------------------------- */
-body.recital #stage, body.recital #ui { visibility: hidden; }
+body.recital #stage { display: none; }
+body.recital #ui { visibility: hidden; }
 #recital {
   position: fixed;
   inset: 0;

@@ -3,7 +3,7 @@
 // look about, nibble, tap the glass, then go. Tap the glass and whoever is
 // there startles and is off.
 
-import { g, f1, rr, pick, params, lerp } from '../core/util.js';
+import { g, f1, rr, pick, params, lerp, setAttr } from '../core/util.js';
 import { wallPoint } from '../core/pano.js';
 import { onFrame, time, still } from '../core/loop.js';
 import { hit } from '../core/input.js';
@@ -105,7 +105,7 @@ function update(t, dt) {
     const m = t - v.ts;
     headA = Math.sin(m * 1.7) * 14 + (Math.sin(m * 0.6) > 0.7 ? -20 : 0);
     tailA = Math.sin(m * 6) * 6;
-    if (v.kind === 'squirrel') { v.nut?.setAttribute('opacity', m > 2 && m < 6 ? '1' : '0'); dh = Math.abs(Math.sin(m * 1.3)) < 0.1 ? 1 : 0; }
+    if (v.kind === 'squirrel') { v.nut && setAttr(v.nut, 'opacity', m > 2 && m < 6 ? '1' : '0'); dh = Math.abs(Math.sin(m * 1.3)) < 0.1 ? 1 : 0; }
     if (bird && Math.sin(m * 2.3) > 0.92) { headA = 30; if (!v.pecked) { v.pecked = true; play('glass', spot(), { gain: 0.5 }); } } else v.pecked = false;
     if (v.kind === 'mouse') { headA = Math.sin(m * 9) * 4; du = Math.sin(m * 0.8) * 4; }
     if (Math.random() < dt * 0.15) play(SOUND[v.kind], spot(), { gain: 0.4 });
@@ -119,11 +119,11 @@ function update(t, dt) {
     if (q >= 1) { v.node.remove(); visit = null; next = forced ? 3 : rr(20, 55); return; }
   }
   const p = spot(du, dh);
-  v.node.setAttribute('transform', `translate(${f1(p.x)} ${f1(p.y)}) scale(${(p.k * s * flip).toFixed(3)} ${(p.k * s).toFixed(3)})`);
-  v.node.setAttribute('opacity', alpha.toFixed(2));
-  v.head?.setAttribute('transform', `rotate(${f1(headA)} 3 -8)`);
-  v.tail?.setAttribute('transform', `rotate(${f1(tailA)} -4 -4)`);
-  if (v.wing) v.wing.setAttribute('transform', `translate(0 -5.6) scale(1 ${wingS.toFixed(2)}) translate(0 5.6)`);
+  setAttr(v.node, 'transform', `translate(${f1(p.x)} ${f1(p.y)}) scale(${(p.k * s * flip).toFixed(3)} ${(p.k * s).toFixed(3)})`);
+  setAttr(v.node, 'opacity', alpha.toFixed(2));
+  v.head && setAttr(v.head, 'transform', `rotate(${f1(headA)} 3 -8)`);
+  v.tail && setAttr(v.tail, 'transform', `rotate(${f1(tailA)} -4 -4)`);
+  if (v.wing) setAttr(v.wing, 'transform', `translate(0 -5.6) scale(1 ${wingS.toFixed(2)}) translate(0 5.6)`);
 }
 
 export const critterApi = { get visit() { return visit; }, start: () => { if (!visit) start(); }, leave };

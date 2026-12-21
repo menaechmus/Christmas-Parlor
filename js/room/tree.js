@@ -6,7 +6,7 @@
 import { el, g, f1, makeRng, lerp } from '../core/util.js';
 import { S } from '../core/scene.js';
 import { at, wrapNear } from '../core/pano.js';
-import { onFrame, tween, still, reducedMotion, time } from '../core/loop.js';
+import { onFrame, tween, still, reducedMotion, time, every } from '../core/loop.js';
 import { hit } from '../core/input.js';
 import { roomCam, nearView } from '../core/camera.js';
 import { store, save } from '../core/store.js';
@@ -370,7 +370,7 @@ function resetTo(list) {
 function animate(t, dt) {
   if (still) t = 2;
   // Half rate is plenty for a gentle sway, and only when the tree is in view.
-  if (!nearView(base.x, 260) || (time.frame % 2 && !ornaments.some(o => o.swing > 0))) return;
+  if (!nearView(base.x, 260) || (!every(2) && !ornaments.some(o => o.swing > 0))) return;
   for (const o of ornaments) {
     o.swing = Math.max(0, o.swing - dt * 1.2);
     const amp = reducedMotion ? 0.3 : 1;

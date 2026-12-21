@@ -4,7 +4,9 @@
 import { S, RW } from './core/scene.js';
 import { startLoop, onFrame, step, time, still, control } from './core/loop.js';
 import { initCameras, roomCam, yardCam, worldView, view } from './core/camera.js';
-import { updateWrap } from './core/pano.js';
+import { updateWrap, measureWraps } from './core/pano.js';
+import { measureParts } from './core/cull.js';
+import { params } from './core/util.js';
 import { initInput, onAnyInput, checkHold } from './core/input.js';
 import { initUI, toast } from './core/ui.js';
 import { unlockSound, played } from './core/sound.js';
@@ -12,7 +14,7 @@ import { initLighting } from './core/lighting.js';
 import { initFx, emit } from './core/fx.js';
 import { store, save } from './core/store.js';
 import { buildRoom } from './room/room.js';
-import { buildWorld } from './outside/world.js';
+import { buildWorld, cullOutdoors, cullOutdoorsTo } from './outside/world.js';
 import { initSnow, weather } from './outside/snow.js';
 import { initLights } from './room/lights.js';
 import { initDecor } from './room/decor.js';
@@ -66,14 +68,35 @@ function showView(svg, cam) {
   const t = `translate(${((a.x0 - cam.x) * cam.s).toFixed(2)}px, ${((a.y0 - cam.y) * cam.s).toFixed(2)}px) scale(${k.toFixed(5)})`;
   if (svg.style.transform !== t) svg.style.transform = t;
 }
+// What lies further than this past the edge of the screen is hidden (pano.js);
+// nothing is while the toys are being stepped through with the Tab key, or
+// with ?cull=0 (to compare). While the view moves (and for 30 frames after),
+// what is shown is hidden only once SLACK further off, so groups don't flick
+// on and off at the edges, each time costing a redraw.
+const CULL = params.get('cull') === '0' ? Infinity : 150, SLACK = 900;
+let lastView = '', stillFrames = 0;
+// Their extents are measured at the start of a frame, while the layout is
+// still settled from the last, and in batches (each measuring has a cost of
+// its own): the room's groups every second or so, the outdoor parts every
+// few seconds.
+onFrame(() => {
+  if (S.scene || CULL === Infinity || time.frame % 15) return;
+  if (S.mode !== 'outside') measureWraps('room', 15);
+  measureParts(40);
+}, -100, { every: 'frame' });
 onFrame(() => {
   checkHold();
-  updateWrap('room', roomCam.cx);
   const w = worldView();
+  const at = `${S.mode} ${w.x} ${w.y} ${w.s}`;
+  stillFrames = at === lastView ? stillFrames + 1 : 0;
+  lastView = at;
+  const slack = stillFrames > 30 ? 0 : SLACK;
+  updateWrap('room', roomCam.cx, S.tabbing ? Infinity : roomCam.w / 2 + CULL, slack);
   updateWrap('world', w.x + view.w / w.s / 2);
+  if (CULL < Infinity) cullOutdoorsTo(CULL, slack);
   if (S.mode !== 'outside') { showView(S.roomStatic, roomCam); showView(S.roomSvg, roomCam); }
   showView(S.worldSvg, S.mode === 'outside' ? yardCam : roomCam);
-}, 90);
+}, 90, { every: 'frame' });
 
 let greeted = false;
 onAnyInput(() => {
@@ -121,6 +144,8 @@ async function loadToys() {
 
 splashProgress(0);
 await loadToys();
+cullOutdoors();
+measureWraps('room', Infinity);
 startLoop();
 document.body.classList.add('ready');
 hideSplash().then(() => {

@@ -13,6 +13,7 @@ import { emit } from '../core/fx.js';
 import { openCloseup, button } from '../core/ui.js';
 import { bookIcon } from '../core/icons.js';
 import { part } from './room.js';
+import { nearView } from '../core/camera.js';
 import { poinsettia, CONE, ball } from './decor.js';
 import { flame, TAPER } from './flame.js';
 import { openBook, READABLE } from '../reader.js';
@@ -186,7 +187,8 @@ function ornament(root, x, base, it) {
 }
 
 function update(t) {
-  if (!globeFlakes || still) return;
+  // The snow globe's flakes drift, while the bookcase can be seen.
+  if (!globeFlakes || still || !nearView(R(0, -120).x, 150)) return;
   const e = t - globeT;
   const swirl = e < 6 ? Math.exp(-e * 0.5) : 0;
   globeFlakes.forEach((c, i) => {

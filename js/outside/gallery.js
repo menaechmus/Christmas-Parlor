@@ -133,7 +133,7 @@ export function init() {
   if (!S.world.snowman) return;
   yardAction('game', start);
   syncButton();
-  onFrame(update, 45);
+  onFrame(update, 45, { every: 'frame' });
 }
 
 function syncButton() {
@@ -275,7 +275,7 @@ function judge(pt) {
       const pts = CUTOUTS[c.kind].pts;
       award(pts, pt, c.kind === 'santa' ? 'Ho ho ho!' : '');
       play('knock', pt); play('boing', pt, { gain: 0.45 });
-      tween(0.25, q => c.node.setAttribute('transform', `translate(${f1(c.x)} ${RAIL}) scale(1 ${(1 - 0.82 * q).toFixed(3)})`));
+      tween(0.25, q => c.node.setAttribute('transform', `translate(${f1(c.x)} ${RAIL}) scale(1 ${(1 - 0.82 * q).toFixed(3)})`), { every: 'frame' });
       return true;
     }
   }
@@ -289,7 +289,7 @@ function award(pts, pt, words) {
   emit('puff', pt.x, pt.y, 14, { space: 'world', spread: 50, vy: -50 });
   const t = el('text', { x: f1(pt.x), y: f1(pt.y - 16), 'text-anchor': 'middle', 'font-family': 'Georgia, serif', 'font-weight': 'bold', 'font-size': 22, fill: '#ffe08a', stroke: '#5a2a10', 'stroke-width': 3, 'paint-order': 'stroke', class: 'award' }, S.world.play);
   t.textContent = `+${pts}${words ? ` ${words}` : ''}`;
-  tween(1.1, q => { t.setAttribute('y', f1(pt.y - 16 - 46 * q)); t.setAttribute('opacity', (1 - Math.max(0, q - 0.5) * 2).toFixed(2)); }, { done: () => t.remove() });
+  tween(1.1, q => { t.setAttribute('y', f1(pt.y - 16 - 46 * q)); t.setAttribute('opacity', (1 - Math.max(0, q - 0.5) * 2).toFixed(2)); }, { every: 'frame', done: () => t.remove() });
 }
 
 function update(t, dt) {

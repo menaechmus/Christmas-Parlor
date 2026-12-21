@@ -89,7 +89,7 @@ const frames = { t0: 0, n: 0, last: 0 };
 export function init() {
   yardAction('sled', () => start());
   syncButton();
-  onFrame(update, 46);
+  onFrame(update, 46, { every: 'frame' });
   onTimeChange(() => { if (open) applySky(); });
 }
 
@@ -355,6 +355,7 @@ export function start() {
     root.hidden = false;
     els.fade.classList.remove('on');
     document.body.classList.add('sledding');
+    S.scene = 'sledding';
     $('fade').classList.remove('on');
     syncSound();
     setCourse(courseKey, riderKey);
@@ -379,6 +380,7 @@ export function exit() {
     open = false;
     root.hidden = true;
     document.body.classList.remove('sledding');
+    S.scene = null;
     for (const k in keys) keys[k] = false;
     finger = null;
     run = null;

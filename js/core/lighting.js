@@ -3,7 +3,7 @@
 // top for bulbs and flames. Turning the lamps off deepens the tint so the
 // tree and the fire glow.
 
-import { onFrame } from './loop.js';
+import { onFrame, time } from './loop.js';
 import { S, WINDOWS, DOOR } from './scene.js';
 import { view, roomCam } from './camera.js';
 import { store } from './store.js';
@@ -53,6 +53,7 @@ function spriteFor(color) {
 function resize() {
   canvas.width = Math.max(1, Math.round(view.w * RES));
   canvas.height = Math.max(1, Math.round(view.h * RES));
+  drawn = '';
 }
 
 export function initLighting(el) {
@@ -60,17 +61,28 @@ export function initLighting(el) {
   ctx = canvas.getContext('2d');
   resize();
   addEventListener('resize', resize);
-  onFrame(draw, 110);
+  onFrame(draw, 110, { every: 'frame' });
 }
 
 export const darkness = () => dark;
 
+// Drawn again when the room's camera moves, or on an animation tick (the
+// lights flicker and the tint fades on the ticks); outdoors or behind a
+// scene, cleared once.
+let drawn = '', since = 0;
 function draw(t, dt) {
+  since += dt;
+  const away = S.mode === 'outside' || S.scene;
+  const key = away ? 'away' : `${roomCam.x} ${roomCam.y} ${roomCam.s} ${time.tick} ${S.roomFade}`;
+  if (key === drawn) return;
+  drawn = key;
+  dt = since;
+  since = 0;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 1;
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  if (S.mode === 'outside') return;
+  if (away) return;
   // Brighter by day (daylight.js), cosier at night.
   const target = (store.lamps ? 0.16 : 0.42) * (1 - 0.75 * sky.L);
   dark += (target - dark) * clamp(dt * 3, 0, 1);

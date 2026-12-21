@@ -218,6 +218,7 @@ export function fall(k) {
 
 // --- life ---------------------------------------------------------------------------------------
 function visible() {
+  if (S.scene) return false;
   if (S.mode === 'outside') return yardCam.x < POND.x + POND.rx + 40 && yardCam.x + yardCam.w > POND.x - POND.rx - 40;
   return nearView(POND.x, 140);
 }

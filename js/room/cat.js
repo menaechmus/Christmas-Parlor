@@ -4,7 +4,7 @@
 // swishes its tail and naps. Flick a ball and the cat goes after it. Tap the
 // cat for a meow; tap again to pet it.
 
-import { el, g, f1, rr, pick, lerp, clamp } from '../core/util.js';
+import { el, g, f1, rr, pick, lerp, clamp, setAttr } from '../core/util.js';
 import { floorXZ, floorAt, wrapNear } from '../core/pano.js';
 import { onFrame, time, still, reducedMotion } from '../core/loop.js';
 import { nearView } from '../core/camera.js';
@@ -131,13 +131,13 @@ function makeCat() {
         </g>
       </g>
       <path class="legsNear" fill="none" stroke="${FUR}" stroke-width="3.4" stroke-linecap="round"/>
-      <g class="paws" fill="${WHITE}"></g>
+      <g class="paws" fill="${WHITE}"><ellipse rx="2" ry="1.1"/><ellipse rx="2" ry="1.1"/></g>
       <path class="loop" fill="none" stroke="#c1272d" stroke-width="1.2" opacity="0"/>
     </g>`;
   const q = s => node.querySelector(s);
   const c = {
     node, flip: q('.flip'), body: q('.body'), head: q('.head'), tail: q('.tail'), tailTip: q('.tailTip'), legsNear: q('.legsNear'), legsFar: q('.legsFar'),
-    paws: q('.paws'), eyes: q('.eyes'), shut: q('.shut'), mouth: q('.mouth'), haunch: q('.haunch'), loop: q('.loop'), pupils: [...node.querySelectorAll('.pupil')],
+    paws: q('.paws'), pawEls: [...node.querySelectorAll('.paws ellipse')], eyes: q('.eyes'), shut: q('.shut'), mouth: q('.mouth'), haunch: q('.haunch'), loop: q('.loop'), pupils: [...node.querySelectorAll('.pupil')],
     X: AREA.X - 10, Z: AREA.Z - 14, dir: 1, state: 'sit', t0: 0, dur: 3, target: null, hop: null, petT: -10, meowT: -10, blink: 2,
   };
   hit(node, {
@@ -197,17 +197,18 @@ function drawCat(t, P) {
   const a = (P.tilt * Math.PI) / 180;
   const pivot = [-8, -8];
   const T = (x, y) => { const r = rot(x, y, a, ...pivot); return [r[0], r[1] + P.dy]; };
-  c.body.setAttribute('transform', `translate(0 ${f1(P.dy)}) rotate(${f1(P.tilt)} ${pivot[0]} ${pivot[1]})${P.roll ? ` rotate(${f1(P.roll)} 0 -12)` : ''}`);
-  c.head.setAttribute('transform', `rotate(${f1(P.head)} 12 -18)`);
+  setAttr(c.body, 'transform', `translate(0 ${f1(P.dy)}) rotate(${f1(P.tilt)} ${pivot[0]} ${pivot[1]})${P.roll ? ` rotate(${f1(P.roll)} 0 -12)` : ''}`);
+  setAttr(c.head, 'transform', `rotate(${f1(P.head)} 12 -18)`);
   const sh = T(9, -9), hp = T(-10, -9);
   const step = P.walk ? Math.sin(P.walk) * 4 : 0;
   const fNear = P.paw ?? [sh[0] + 1 + step, 0], fFar = [sh[0] - 2 - step, 0];
   const bNear = P.tuck ? [hp[0] + 3, hp[1] + 4] : [hp[0] - 1 - step * (P.sit ? 0 : 1), 0];
   const bFar = P.tuck ? [hp[0] + 1, hp[1] + 4] : [hp[0] + 2 + step * (P.sit ? 0 : 1), 0];
   const knee = (s, p, out) => [(s[0] + p[0]) / 2 + out, (s[1] + p[1]) / 2];
-  c.legsNear.setAttribute('d', P.tuck ? '' : legPath([[sh, fNear, knee(sh, fNear, 1)], [hp, bNear, knee(hp, bNear, P.sit ? 6 : -3)]]));
-  c.legsFar.setAttribute('d', P.tuck ? '' : legPath([[T(7, -9), fFar, knee(T(7, -9), fFar, 1)], [T(-8, -9), bFar, knee(T(-8, -9), bFar, -3)]]));
-  c.paws.innerHTML = P.tuck ? '' : `<ellipse cx="${f1(fNear[0] + 0.8)}" cy="${f1(fNear[1] - 0.6)}" rx="2" ry="1.1"/><ellipse cx="${f1(bNear[0] + 0.8)}" cy="${f1(bNear[1] - 0.6)}" rx="2" ry="1.1"/>`;
+  setAttr(c.legsNear, 'd', P.tuck ? '' : legPath([[sh, fNear, knee(sh, fNear, 1)], [hp, bNear, knee(hp, bNear, P.sit ? 6 : -3)]]));
+  setAttr(c.legsFar, 'd', P.tuck ? '' : legPath([[T(7, -9), fFar, knee(T(7, -9), fFar, 1)], [T(-8, -9), bFar, knee(T(-8, -9), bFar, -3)]]));
+  setAttr(c.paws, 'display', P.tuck ? 'none' : 'inline');
+  [fNear, bNear].forEach((p, i) => { setAttr(c.pawEls[i], 'cx', f1(p[0] + 0.8)); setAttr(c.pawEls[i], 'cy', f1(p[1] - 0.6)); });
   // The tail: up and swishing, or curled round the paws when sitting.
   const rump = T(-14, -13);
   const sw = Math.sin(P.swish);
@@ -216,12 +217,12 @@ function drawCat(t, P) {
   const s = P.sit;
   const pts = up.map((u, i) => [lerp(u[0], down[i][0], s), lerp(u[1], down[i][1], s)]);
   const d = `M${f1(rump[0])} ${f1(rump[1])}C${f1(pts[0][0])} ${f1(pts[0][1])} ${f1(pts[1][0])} ${f1(pts[1][1])} ${f1(pts[2][0])} ${f1(pts[2][1])}`;
-  c.tail.setAttribute('d', d);
-  c.tailTip.setAttribute('d', `M${f1(lerp(pts[1][0], pts[2][0], 0.7))} ${f1(lerp(pts[1][1], pts[2][1], 0.7))}L${f1(pts[2][0])} ${f1(pts[2][1])}`);
-  c.shut.setAttribute('opacity', P.shut ? '1' : '0');
-  c.eyes.setAttribute('opacity', P.shut ? '0' : '1');
-  c.mouth.setAttribute('opacity', P.mouth ? '1' : '0');
-  c.pupils.forEach(p => p.setAttribute('rx', P.wide ? '1' : '.45'));
+  setAttr(c.tail, 'd', d);
+  setAttr(c.tailTip, 'd', `M${f1(lerp(pts[1][0], pts[2][0], 0.7))} ${f1(lerp(pts[1][1], pts[2][1], 0.7))}L${f1(pts[2][0])} ${f1(pts[2][1])}`);
+  setAttr(c.shut, 'opacity', P.shut ? '1' : '0');
+  setAttr(c.eyes, 'opacity', P.shut ? '0' : '1');
+  setAttr(c.mouth, 'opacity', P.mouth ? '1' : '0');
+  c.pupils.forEach(p => setAttr(p, 'rx', P.wide ? '1' : '.45'));
 }
 
 function update(t, dt) {
@@ -340,22 +341,22 @@ function update(t, dt) {
   for (const th of things) {
     if (th.b) {
       const b = th.b, p = floorXZ(b.X, b.Z), x = wrapNear(p.x, 750);
-      b.node.setAttribute('transform', `translate(${f1(x)} ${f1(p.y)}) scale(${p.k.toFixed(4)})`);
-      b.spin.setAttribute('transform', `rotate(${(b.rot % 360).toFixed(1)} 0 -5)`);
+      setAttr(b.node, 'transform', `translate(${f1(x)} ${f1(p.y)}) scale(${p.k.toFixed(4)})`);
+      setAttr(b.spin, 'transform', `rotate(${(b.rot % 360).toFixed(1)} 0 -5)`);
       if (reorder) root.appendChild(b.node);
       // The strand back to the basket, lying loosely on the floor.
       const far = Math.hypot(b.X - BASKET.X, b.Z - BASKET.Z);
       if (far > 22) {
         const bp = BASKET.p;
         const mx = (x + bp.x) / 2 + Math.sin(b.i * 2 + b.X * 0.05) * 18, my = (p.y + bp.y - 12 * bp.k) / 2 + 10;
-        b.strand.setAttribute('d', `M${f1(bp.x)} ${f1(bp.y - 12 * bp.k)}Q${f1(mx)} ${f1(my)} ${f1(x)} ${f1(p.y - 3 * p.k)}`);
-        b.strand.setAttribute('opacity', '0.9');
-        b.strand.setAttribute('stroke-width', (0.5 * p.k).toFixed(2));
-      } else b.strand.setAttribute('opacity', '0');
+        setAttr(b.strand, 'd', `M${f1(bp.x)} ${f1(bp.y - 12 * bp.k)}Q${f1(mx)} ${f1(my)} ${f1(x)} ${f1(p.y - 3 * p.k)}`);
+        setAttr(b.strand, 'opacity', '0.9');
+        setAttr(b.strand, 'stroke-width', (0.5 * p.k).toFixed(2));
+      } else setAttr(b.strand, 'opacity', '0');
     } else {
       const p = floorXZ(c.X, c.Z), x = wrapNear(p.x, 750);
-      c.node.setAttribute('transform', `translate(${f1(x)} ${f1(p.y)}) scale(${(p.k * 0.95).toFixed(4)})`);
-      c.flip.setAttribute('transform', `scale(${c.dir} 1)`);
+      setAttr(c.node, 'transform', `translate(${f1(x)} ${f1(p.y)}) scale(${(p.k * 0.95).toFixed(4)})`);
+      setAttr(c.flip, 'transform', `scale(${c.dir} 1)`);
       if (reorder) root.appendChild(c.node);
     }
   }

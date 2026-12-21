@@ -14,6 +14,7 @@
 // window of keys you can slide along (it follows the tune when one plays).
 
 import { el, g, f1, clamp, makeRng } from '../core/util.js';
+import { S } from '../core/scene.js';
 import { onFrame, after, tween, reducedMotion } from '../core/loop.js';
 import { playNote, play, setMuted } from '../core/sound.js';
 import { music, playSong, stopSong, songBeat } from '../core/music.js';
@@ -55,7 +56,7 @@ const typed = new Map();                          // typed letter -> key
 let songKey = null, lastIdx = -2, wasPlaying = false, hintOff = null;
 
 export function init() {
-  onFrame(update, 45);
+  onFrame(update, 45, { every: 'frame' });
 }
 
 // --- building ----------------------------------------------------------------------------------------------
@@ -192,6 +193,7 @@ export function open(i) {
     isOpen = true;
     root.hidden = false;
     document.body.classList.add('recital');
+    S.scene = 'recital';
     document.getElementById('fade')?.classList.remove('on');
     const playing = music.playing && music.from === 'piano';
     shown = i != null ? ((Number(i) % CAROLS.length) + CAROLS.length) % CAROLS.length : playing ? music.index : store.piano % CAROLS.length;
@@ -220,6 +222,7 @@ export function close() {
     root.hidden = true;
     els.fade.classList.remove('on');
     document.body.classList.remove('recital');
+    S.scene = null;
     busy = false;
   });
   return true;
@@ -342,7 +345,7 @@ function turnTo(p, instant = false) {
     const s = Math.max(0.02, Math.abs(Math.cos(q * Math.PI)));
     els.page.style.transformOrigin = (q < 0.5) === (dir > 0) ? '0% 50%' : '100% 50%';
     els.page.style.transform = `scaleX(${s.toFixed(3)})`;
-  }, { done: () => { els.page.style.transform = ''; flipping = null; } });
+  }, { every: 'frame', done: () => { els.page.style.transform = ''; flipping = null; } });
 }
 
 // --- playing it by itself ------------------------------------------------------------------------------

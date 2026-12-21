@@ -111,6 +111,8 @@ function update(t, dt) {
   train.speed += (want - train.speed) * clamp(dt * (want > train.speed ? 0.8 : 1.2), 0, 1);
   if (!still) train.s = (train.s + train.speed * dt) % LOOP;
   const cx = roomCam.cx;
+  // It runs on outdoors and behind a scene, but is drawn only in the room.
+  const drawing = S.mode === 'room' && !S.scene;
   for (const c of cars) {
     const sb = train.s + c.back, sf = sb + c.len;
     const b = trackPoint(sb), f = trackPoint(sf), m = trackPoint(sb + c.len / 2);
@@ -118,7 +120,7 @@ function update(t, dt) {
     if (Math.abs(fx - b.x) > 3000) fx += b.x > fx ? 6000 : -6000;   // across corner DA
     const off = wrapNear(b.x, cx) - b.x;
     c.off = off;
-    if (Math.abs(b.x + off - cx) > roomCam.w / 2 + 200) continue;
+    if (!drawing || Math.abs(b.x + off - cx) > roomCam.w / 2 + 200) continue;
     const ax = (fx - b.x) / c.len, ay = (f.y - b.y) / c.len;
     c.node.setAttribute('transform', `matrix(${ax.toFixed(4)} ${ay.toFixed(4)} 0 ${m.k.toFixed(4)} ${(b.x + off).toFixed(2)} ${b.y.toFixed(2)})`);
     c.off = off;

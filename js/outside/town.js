@@ -6,13 +6,14 @@
 // the tree, and lights go on and off in the houses. Tap the church to ring
 // its bell. Seen through window R and from the yard.
 
-import { el, g, f1, makeRng, noise1, rr, pick } from '../core/util.js';
+import { el, g, f1, makeRng, noise1, rr, pick, setAttr } from '../core/util.js';
 import { S } from '../core/scene.js';
-import { onFrame, still, reducedMotion, time, tween } from '../core/loop.js';
+import { onFrame, still, reducedMotion, time, tween, every } from '../core/loop.js';
 import { nearView, yardCam } from '../core/camera.js';
 import { hit } from '../core/input.js';
 import { playBell } from '../core/sound.js';
 import { emit } from '../core/fx.js';
+import { twinkle, smokeIn, sway } from '../core/ambient.js';
 
 const art = makeRng(5150);
 const ar = (a, b) => a + art() * (b - a);
@@ -23,6 +24,7 @@ const CENTRE = 1060;         // buildings show the side that faces here
 const WARM = '#ffd98a', WARM2 = '#fff0c0', DARK = '#2b3352';
 
 let layer, folk, toggles = [], walkers = [], carolers = [], bellNode, churchTop;
+let lightTw = [], smokes = [];   // the twinkling lights, by group; the chimneys' smoke
 
 export function init() {
   layer = S.world.town;
@@ -39,6 +41,8 @@ export function init() {
   folk = g(layer);
   makeCarolers();
   makeWalkers();
+  lightTw = [0, 1, 2].map(k => [...layer.querySelectorAll(`.twinkle.t${k}`)]);
+  smokes = smokeIn(layer);
   onFrame(update, 30);
 }
 
@@ -383,6 +387,7 @@ function makeCarolers() {
 
 // --- life --------------------------------------------------------------------------------------------
 function visible() {
+  if (S.scene) return false;
   if (S.mode === 'outside') return yardCam.x < SPAN[1] + 20 && yardCam.x + yardCam.w > SPAN[0] - 20;
   return nearView(1040, 160);
 }
@@ -400,8 +405,9 @@ function update(t, dt) {
     }
   }
   if (!visible()) { stepFolk(dt, false); return; }
-  stepFolk(dt, time.frame % 2 === 0);
-  if (time.frame % 2) return;
+  stepFolk(dt, every(2));
+  if (every(6)) { twinkle(lightTw, t); sway(smokes, t); }
+  if (!every(2)) return;
   for (const c of carolers) {
     const a = reducedMotion ? 0 : Math.sin(t * 2.2 + c.phase) * 3;
     const tr = `translate(${c.x} ${c.y}) rotate(${a.toFixed(1)})`;
@@ -444,14 +450,14 @@ function stepFolk(dt, draw) {
     const key = tr + w.alpha.toFixed(2) + swing.toFixed(2);
     if (key === w.last) continue;
     w.last = key;
-    w.node.setAttribute('transform', tr);
-    w.node.setAttribute('opacity', w.alpha.toFixed(2));
+    setAttr(w.node, 'transform', tr);
+    setAttr(w.node, 'opacity', w.alpha.toFixed(2));
     const f = w.faces[w.dir];
     const a = (swing * 26).toFixed(0);
-    for (const l of f.lf) l.setAttribute('transform', `rotate(${a} 0 -3.4)`);
-    for (const l of f.lb) l.setAttribute('transform', `rotate(${-a} 0 -3.4)`);
-    for (const l of f.arm) l.setAttribute('transform', `rotate(${(-swing * 22).toFixed(0)} 0 -6.8)`);
-    if (f.dog) f.dog.setAttribute('transform', `translate(5 ${(-Math.abs(Math.sin(w.phase * 1.6)) * 0.4).toFixed(2)})`);
+    for (const l of f.lf) setAttr(l, 'transform', `rotate(${a} 0 -3.4)`);
+    for (const l of f.lb) setAttr(l, 'transform', `rotate(${-a} 0 -3.4)`);
+    for (const l of f.arm) setAttr(l, 'transform', `rotate(${(-swing * 22).toFixed(0)} 0 -6.8)`);
+    if (f.dog) setAttr(f.dog, 'transform', `translate(5 ${(-Math.abs(Math.sin(w.phase * 1.6)) * 0.4).toFixed(2)})`);
   }
 }
 

@@ -7,7 +7,7 @@
 
 import { el, g, f1 } from '../core/util.js';
 import { S } from '../core/scene.js';
-import { onFrame, still, time, tween } from '../core/loop.js';
+import { onFrame, still, time, tween, every } from '../core/loop.js';
 import { nearView, yardCam } from '../core/camera.js';
 import { hit } from '../core/input.js';
 import { playBell } from '../core/sound.js';
@@ -100,6 +100,7 @@ function setHands(now) {
 }
 
 function visible() {
+  if (S.scene) return false;
   if (S.mode === 'outside') return yardCam.x < POSTCLOCK.x + 40 && yardCam.x + yardCam.w > POSTCLOCK.x - 40;
   return nearView(1041, 160);
 }
@@ -113,7 +114,7 @@ function update(t) {
     setHands(now);
   }
   // The gas behind the dial breathes a little.
-  if (time.frame % 4 === 0) glow.setAttribute('opacity', (0.5 + 0.06 * Math.sin(t * 2.1) + 0.03 * Math.sin(t * 7.3)).toFixed(3));
+  if (every(4)) glow.setAttribute('opacity', (0.5 + 0.06 * Math.sin(t * 2.1) + 0.03 * Math.sin(t * 7.3)).toFixed(3));
 }
 
 function chime() {
