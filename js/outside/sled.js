@@ -43,6 +43,7 @@ export const RIDERS = {
 };
 const ROLL = 0.12;                     // the runners' friction (m/s²)
 const DEEP = 5.5, DEEP_DRAG = 0.05;    // off the groomed run, in deep snow
+const DEEP_CRAWL = 3.5;                // ...which slows you only down to this crawl (m/s), so you can steer back
 const BRAKE = 7;                       // dragging your heels (m/s²)
 const PUSH = 4.5;                      // the push off at Go (m/s)
 const RETURN = 0.9;                    // with no steering, the heading eases back down the hill (per second)
@@ -735,7 +736,7 @@ function stepSled(dt, t) {
     if (!k.air) {
       if (k.state === 'ride' && riding) a += C.slope * Math.cos(k.th - tan);
       a -= (k.ice ? 0 : ROLL) + (C.slope / (R.vmax * R.vmax)) * k.v * k.v;
-      if (k.deep) a -= DEEP + DEEP_DRAG * k.v * k.v;
+      if (k.deep) a -= (DEEP + DEEP_DRAG * k.v * k.v) * clamp((k.v - DEEP_CRAWL) / 1.5, 0, 1);
       if (k.brake) a -= BRAKE;
       a -= Math.abs(k.psi - k.th) * k.v * SCRUB;
       if (ground.ramp) a -= GRAVITY * (ground.ramp.h / ground.ramp.len) * 0.4;
