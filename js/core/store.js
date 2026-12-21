@@ -26,6 +26,7 @@ const DEFAULTS = {
   sledCourse: 'easy',          // the run last chosen: easy | hard
   sledRider: 'sled',           // the rider last chosen: sled | toboggan
   timeOffset: 0,               // minutes the game's clock is set off the real time (the bridge clock)
+  weather: 'cycle',            // cycle (clouds and snow come and go) | snow (always snowing) | clear
 };
 
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
@@ -81,6 +82,7 @@ function clean(raw) {
   out.sledCourse = oneOf(raw.sledCourse, ['easy', 'hard'], d.sledCourse);
   out.sledRider = oneOf(raw.sledRider, ['sled', 'toboggan'], d.sledRider);
   out.timeOffset = Math.round(num(raw.timeOffset, 0, -1440, 1440));
+  out.weather = oneOf(raw.weather, ['cycle', 'snow', 'clear'], d.weather);
   if (isObj(raw.books)) {
     for (const [id, page] of Object.entries(raw.books).slice(0, 20)) {
       if (typeof id === 'string' && Number.isInteger(page) && page >= 0 && page < 5000) out.books[id.slice(0, 30)] = page;

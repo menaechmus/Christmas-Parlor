@@ -1,4 +1,4 @@
-// The interface over the scene: the top bar (Back, lamps, sound, help),
+// The interface over the scene: the top bar (Back, weather, lamps, sound, help),
 // close-ups with their tool panels, toasts and the help sheet.
 
 import { S } from './scene.js';
@@ -22,6 +22,10 @@ export const ICONS = {
   left: '<svg viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   right: '<svg viewBox="0 0 24 24"><path d="M9.5 5.5L16 12l-6.5 6.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   close: '<svg viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>',
+  // The weather button: changing (a sun behind a cloud), snowing, clear.
+  wxCycle: '<svg viewBox="0 0 24 24"><defs><mask id="wx-cut"><rect width="24" height="24" fill="#fff"/><path d="M7 19h11a3.2 3.2 0 0 0 .3-6.4a4.6 4.6 0 0 0-8.8-1.4a3.9 3.9 0 0 0-2.5 7.8z" stroke="#000" stroke-width="3.5"/></mask></defs><g mask="url(#wx-cut)" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="9.5" cy="8.6" r="3.4"/><path d="M5.8 12.3L4.6 13.5M4.2 8.6L2.5 8.6M5.8 4.9L4.6 3.7M9.5 3.3L9.5 1.6M13.2 4.9L14.4 3.7M14.8 8.6L16.5 8.6"/></g><path d="M7 19h11a3.2 3.2 0 0 0 .3-6.4a4.6 4.6 0 0 0-8.8-1.4a3.9 3.9 0 0 0-2.5 7.8z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>',
+  wxSnow: '<svg viewBox="0 0 24 24"><path d="M7 19h11a3.2 3.2 0 0 0 .3-6.4a4.6 4.6 0 0 0-8.8-1.4a3.9 3.9 0 0 0-2.5 7.8z" transform="translate(-.8 -4.5)" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M7.5 18.0v3.2M6.1 18.8l2.8 1.6M6.1 20.400000000000002l2.8-1.6M12 19.599999999999998v3.2M10.6 20.4l2.8 1.6M10.6 22.0l2.8-1.6M16.5 18.0v3.2M15.1 18.8l2.8 1.6M15.1 20.400000000000002l2.8-1.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>',
+  wxClear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M18.4 12.0L21.0 12.0M16.5 16.5L18.4 18.4M12.0 18.4L12.0 21.0M7.5 16.5L5.6 18.4M5.6 12.0L3.0 12.0M7.5 7.5L5.6 5.6M12.0 5.6L12.0 3.0M16.5 7.5L18.4 5.6" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>',
   help: '<svg viewBox="0 0 24 24"><path d="M9.2 9a3 3 0 1 1 4.3 2.7c-.9.5-1.5 1.2-1.5 2.3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="18" r="1.4" fill="currentColor"/></svg>',
 };
 
@@ -33,6 +37,13 @@ export function initUI() {
   $('turn-left').addEventListener('click', () => turn(-1));
   $('turn-right').addEventListener('click', () => turn(1));
   $('back').addEventListener('click', goBack);
+  $('weather').addEventListener('click', () => {
+    store.weather = WEATHER[(WEATHER.indexOf(store.weather) + 1) % WEATHER.length];
+    save();
+    play('click');
+    syncButtons();
+    toast(`Weather: ${WEATHER_NAMES[store.weather]}`, 1.8);
+  });
   $('lamp').addEventListener('click', () => {
     store.lamps = !store.lamps;
     save();
@@ -77,7 +88,16 @@ export function initUI() {
   });
 }
 
+// The weather button's modes, in the order it steps through them (weather.js).
+const WEATHER = ['cycle', 'snow', 'clear'];
+const WEATHER_NAMES = { cycle: 'changing', snow: 'snowing', clear: 'clear skies' };
+const WEATHER_ICONS = { cycle: 'wxCycle', snow: 'wxSnow', clear: 'wxClear' };
+
 export function syncButtons() {
+  const next = WEATHER[(WEATHER.indexOf(store.weather) + 1) % WEATHER.length];
+  $('weather').innerHTML = ICONS[WEATHER_ICONS[store.weather]];
+  $('weather').title = `Weather: ${WEATHER_NAMES[store.weather]} (tap for ${WEATHER_NAMES[next]})`;
+  $('weather').setAttribute('aria-label', $('weather').title);
   $('lamp').innerHTML = store.lamps ? ICONS.lamp : ICONS.lampOff;
   $('lamp').setAttribute('aria-pressed', String(store.lamps));
   $('lamp').title = store.lamps ? 'Dim the lamps' : 'Turn the lamps up';

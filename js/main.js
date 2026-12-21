@@ -16,6 +16,7 @@ import { store, save } from './core/store.js';
 import { buildRoom } from './room/room.js';
 import { buildWorld, cullOutdoors, cullOutdoorsTo } from './outside/world.js';
 import { initSnow, weather } from './outside/snow.js';
+import { initWeather, wx } from './outside/weather.js';
 import { initLights } from './room/lights.js';
 import { initDecor } from './room/decor.js';
 
@@ -25,6 +26,7 @@ S.roomSvg = $('room');
 S.worldSvg = $('world');
 if (still) document.body.classList.add('still');
 
+initWeather();
 buildWorld(S.worldSvg);
 S.roomStatic = $('room-static');
 buildRoom(S.roomSvg, S.roomStatic, S.worldSvg);
@@ -157,7 +159,7 @@ hideSplash().then(() => {
 
 // For the driver pages in dev/ (and the curious).
 window.__xmas = {
-  S, step, time, roomCam, yardCam, store, save, played, weather, emit, view, TOYS,
+  S, step, time, roomCam, yardCam, store, save, played, weather, wx, emit, view, TOYS,
   freeze: (on = true) => { control.frozen = on; },
   // Moments the driver's shot scene can set up (&stage=).
   stages: {

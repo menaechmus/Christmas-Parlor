@@ -1,28 +1,28 @@
 // Falling snow, drawn on a canvas between the outdoor world and the room, so
-// it only shows outdoors. How hard it snows wanders over the minutes, from a
-// few flakes to a heavy fall, with gusts of wind; snow builds up on the sills.
+// it only shows outdoors. How hard it snows follows the weather (weather.js):
+// it comes with the clouds and tapers off as they go, with gusts of wind;
+// snow builds up on the sills while it falls and melts away when it's clear.
 
 import { noise1, clamp, params, makeRng } from '../core/util.js';
 import { onFrame, still, reducedMotion } from '../core/loop.js';
 import { S, WINDOWS, DOOR } from '../core/scene.js';
 import { view, worldView } from '../core/camera.js';
 import { wallPoint, wrapNear } from '../core/pano.js';
+import { wx } from './weather.js';
 
 const MAX = 720;
 const flakes = [];
 const r = makeRng(77);
 let canvas, ctx, sprite, dpr = 1;
-const slow = noise1(5), gust = noise1(9);
+const gust = noise1(9);
 const forced = params.has('snow') ? clamp(Number(params.get('snow')), 0, 1) : null;
 
 export const weather = { intensity: 0.4, wind: 10, sill: 3 };
 
-// Snowfall from 0 to 1: long spells of each, never quite stopping.
-function intensityAt(t) {
+// Snowfall from 0 to 1, as the weather has it (or as &snow= forces it).
+function intensityAt() {
   if (forced !== null) return forced;
-  const v = 0.5 + 0.5 * slow(t / 55 + 3.3);
-  const shaped = v < 0.35 ? 0.06 + v * 0.4 : 0.2 + (v - 0.35) * 1.25;
-  return clamp(shaped, 0.05, 1) * (reducedMotion ? 0.4 : 1);
+  return clamp(wx.snow, 0, 1) * (reducedMotion ? 0.4 : 1);
 }
 
 function makeSprite() {
@@ -70,7 +70,7 @@ export function initSnow(el) {
 let lastView = null;
 let sillTimer = 0;
 function update(t, dt) {
-  weather.intensity = intensityAt(t);
+  weather.intensity = intensityAt();
   weather.wind = 8 + 26 * gust(t / 14) + 18 * Math.max(0, gust(t / 3 + 50) - 0.4);
   const w = worldView();
   // A big jump of the view (going outside) scatters the flakes afresh.
@@ -133,13 +133,14 @@ function openings(w) {
 let blank = false;   // nothing drawn since the last clear
 function draw() {
   const w = worldView();
-  const boxes = S.scene ? [] : openings(w);
+  const count = Math.round(MAX * weather.intensity);
+  // Nothing to draw behind a scene, with no opening in view, or when it isn't snowing.
+  const boxes = S.scene || !count ? [] : openings(w);
   if (boxes && !boxes.length && blank) return;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, view.w, view.h);
   blank = !!boxes && !boxes.length;
   if (blank) return;
-  const count = Math.round(MAX * weather.intensity);
   for (let i = 0; i < count; i++) {
     const f = flakes[i];
     const sx = (f.x - w.x) * w.s, sy = (f.y - w.y) * w.s;

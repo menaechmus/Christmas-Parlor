@@ -1,4 +1,5 @@
-// The night outside: sky, moon and stars, drifting clouds, snowy hills with a
+// The night outside: sky, moon and stars, drifting clouds (and the heavier
+// ones that roll in with the snow, weather.js), snowy hills with a
 // farmhouse, the lane with its street lights, the creek and its little stone
 // bridge with gas lamps, the yard, the sledding hill and the front of the
 // house. It is drawn in room units, lined up with the windows (see scene.js).
@@ -9,7 +10,7 @@
 // periodic (pnoise), waves fit a whole number of times into a period, and
 // scattered details are drawn at each of their copies (copies()).
 
-import { el, g, makeRng, noise1, smoothPath, f1, clamp, mix, setAttr } from '../core/util.js';
+import { el, g, makeRng, noise1, smoothPath, f1, clamp, mix, setAttr, smooth } from '../core/util.js';
 import { onFrame, still, reducedMotion, time, every } from '../core/loop.js';
 import { S, WINDOWS, DOOR } from '../core/scene.js';
 import { twinkle, smokeIn, sway } from '../core/ambient.js';
@@ -18,6 +19,7 @@ import { cullable, cullTo } from '../core/cull.js';
 import { nearView, yardCam, roomCam } from '../core/camera.js';
 import { clockNow, onTimeChange } from '../core/clock.js';
 import { sky, refreshSky, onPath } from '../core/daylight.js';
+import { wx } from './weather.js';
 
 const art = makeRng(1225);
 const ar = (a, b) => a + art() * (b - a);
@@ -64,6 +66,11 @@ export function hillY(x) {
 
 const flames = [];   // lamps that flicker: { glow, pool, reflection, base, seed, gas }
 const clouds = [];
+// The clouds that come with the snow: { nodes: [it, twin −PERIOD, twin +PERIOD], x, y, speed, w, need }.
+const storms = [];
+export const stormClouds = storms;   // for the driver's checks
+let overcast, veil, painted = -1;   // the snow clouds' group and the grey over the sky; the cover last drawn (in 40ths)
+const weatherStops = [];            // the snow clouds' and the veil's stops, night colour to day colour
 let halo, moonWrap, moonGroup, shimmer, dayRect, duskRect, starsG, sunWrap, sunDisc, sunGlow, lastMinute = -1;
 const starTw = [[], [], []], farmSmoke = [];   // the twinkling stars, by group; the farmhouse's smoke
 const glowStops = [], cloudStops = [];   // the lamp-glow gradients' stops, faded by day; the clouds', whitened
@@ -109,12 +116,21 @@ export function buildWorld(svg) {
       <stop offset="0" stop-color="#f29a6e" stop-opacity="0"/><stop offset=".55" stop-color="#f0a07c" stop-opacity=".55"/><stop offset="1" stop-color="#ffd09a" stop-opacity=".9"/>
     </linearGradient>
     <radialGradient id="w-sunglow"><stop offset="0" stop-color="#fff6d6" stop-opacity=".95"/>
-      <stop offset=".18" stop-color="#ffe7a8" stop-opacity=".45"/><stop offset="1" stop-color="#ffd890" stop-opacity="0"/></radialGradient>`;
+      <stop offset=".18" stop-color="#ffe7a8" stop-opacity=".45"/><stop offset="1" stop-color="#ffd890" stop-opacity="0"/></radialGradient>
+    <radialGradient id="w-storm" cy=".6"><stop offset="0" stop-color="#6c7599" data-day="#f7f8fb" stop-opacity="1"/>
+      <stop offset=".6" stop-color="#5a6488" data-day="#e6e9ef" stop-opacity=".8"/><stop offset="1" stop-color="#4d5679" data-day="#d6dae2" stop-opacity="0"/></radialGradient>
+    <radialGradient id="w-stormbase" cy=".35"><stop offset="0" stop-color="#252b47" data-day="#8d96aa" stop-opacity=".95"/>
+      <stop offset=".6" stop-color="#2a3150" data-day="#9ea6b8" stop-opacity=".65"/><stop offset="1" stop-color="#2e3555" data-day="#b0b7c6" stop-opacity="0"/></radialGradient>
+    <linearGradient id="w-overcast" x1="0" y1="-500" x2="0" y2="440" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1c2240" data-day="#9ea6b6"/><stop offset="1" stop-color="#3a4468" data-day="#ccd1da"/>
+    </linearGradient>`;
   for (const id of ['w-lamp', 'w-gas', 'w-pool']) {
     for (const st of defs.querySelectorAll(`#${id} stop`)) glowStops.push({ st, base: Number(st.getAttribute('stop-opacity') ?? 1) });
   }
   // The clouds turn from night's grey-blue to white by day.
   for (const st of defs.querySelectorAll('#w-cloud stop')) cloudStops.push({ st, color: st.getAttribute('stop-color'), base: Number(st.getAttribute('stop-opacity') ?? 1) });
+  // So do the snow clouds and the grey they bring, to their own day colours.
+  for (const st of defs.querySelectorAll('#w-storm stop, #w-stormbase stop, #w-overcast stop')) weatherStops.push({ st, night: st.getAttribute('stop-color'), day: st.dataset.day });
 
   const W = {};
   for (const name of ['sky', 'far', 'mid', 'creek', 'yard', 'bridge', 'sled', 'house', 'snowman', 'play', 'front']) {
@@ -203,6 +219,69 @@ function drawSky(layer) {
     for (const t of twins) cl.appendChild(t);
     clouds.push({ node: c, twins, x: ar(-1600, 3600), y: ar(110, 320), speed: ar(5, 11), w });
   }
+  drawOvercast(layer);
+}
+
+// The snow clouds: a grey over the whole sky (light enough that the sun and
+// the moon still show through it), and big heavy clouds, lit on top and dark
+// underneath, in two rows round the sky. As the clouds roll in, each comes in
+// at its own share of the cover (`need`), swelling as it does. They sit in the
+// sky the yard and the windows see (the yard from y 150, the windows from
+// 266), low enough that the mountains stand in front of some. Hidden while
+// it's clear.
+function drawOvercast(layer) {
+  const r = makeRng(1712);
+  const rr = (a, b) => a + r() * (b - a);
+  overcast = g(layer, { class: 'overcast', display: 'none' });
+  veil = el('rect', { x: X0 - 300, y: -900, width: X1 - X0 + 600, height: 1360, fill: 'url(#w-overcast)', opacity: 0 }, overcast);
+  const N = 9;   // clouds a row, round the period
+  for (let row = 0; row < 2; row++) {
+    for (let i = 0; i < N; i++) {
+      const w = rr(380, 620);
+      const c = g(overcast, { opacity: 0 });
+      // Lit puffs on top, then the dark base over their feet.
+      for (let k = 0; k < 4; k++) {
+        const cx = (k / 3 - 0.5) * w * 0.7 + rr(-25, 25);
+        el('ellipse', { cx: f1(cx), cy: f1(rr(-30, -8)), rx: f1(rr(60, 100)), ry: f1(rr(34, 50)), fill: 'url(#w-storm)' }, c);
+      }
+      for (let k = 0; k < 3; k++) {
+        const cx = (k / 2 - 0.5) * w * 0.55 + rr(-20, 20);
+        el('ellipse', { cx: f1(cx), cy: f1(rr(6, 16)), rx: f1(rr(w * 0.22, w * 0.3)), ry: f1(rr(22, 30)), fill: 'url(#w-stormbase)' }, c);
+      }
+      const twins = [c.cloneNode(true), c.cloneNode(true)];
+      for (const t of twins) overcast.appendChild(t);
+      storms.push({
+        nodes: [c, ...twins], w,
+        x: -1600 + (i + row * 0.5 + rr(-0.25, 0.25)) * (PERIOD / N),
+        y: row ? rr(255, 290) : rr(175, 215),
+        speed: rr(7, 13),
+        need: 0,
+      });
+    }
+  }
+  // Each comes in at its own share of the cover, spread evenly from 0 to 0.75.
+  const order = storms.map((s, i) => i);
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(r() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  order.forEach((k, i) => { storms[k].need = (i / (storms.length - 1)) * 0.75; });
+}
+
+// A snow cloud for the cover c: faded in at its share of it, swelling a
+// little as it comes, at x and at its copies a period either side (each
+// shown only while it's within the drawn range).
+function placeStorm(s, c) {
+  const a = smooth(clamp((c - s.need) / 0.2, 0, 1));
+  const k = (0.85 + 0.15 * a).toFixed(3);
+  s.nodes.forEach((n, i) => {
+    const x = s.x + [0, -PERIOD, PERIOD][i];
+    const show = a > 0 && x > X0 - s.w && x < X1 + s.w;
+    setAttr(n, 'display', show ? 'inline' : 'none');
+    if (!show) return;
+    setAttr(n, 'opacity', (a * 0.9).toFixed(3));
+    setAttr(n, 'transform', `translate(${x.toFixed(1)} ${s.y.toFixed(1)}) scale(${k})`);
+  });
 }
 
 // --- distant hills, farmhouse, forest --------------------------------------------
@@ -717,6 +796,8 @@ function seen(x, margin) {
   return nearView(x, margin);
 }
 // Can any of the sky be seen: from the yard, or through a window or the door?
+// Is any copy of world x seen (a period either side too)?
+const seenAny = (x, margin) => seen(x - PERIOD, margin) || seen(x, margin) || seen(x + PERIOD, margin);
 const skySeen = () => S.mode === 'outside' || WINDOWS.some(w => seen(w.cx, w.box.w / 2 + 20)) || seen(DOOR.cx, DOOR.box.w / 2 + 20);
 
 // --- day and night ----------------------------------------------------------------------------------
@@ -724,38 +805,56 @@ const skySeen = () => S.mode === 'outside' || WINDOWS.some(w => seen(w.cx, w.box
 // sky, the sun and the moon, the stars, the lamps' glow, and the daylight on
 // the whole outdoor picture (which the parlor's windows show too).
 export function applySky() {
-  const st = refreshSky(clockNow());
-  const L = st.L, tw = st.twilight;
-  dayRect.setAttribute('opacity', L.toFixed(3));
-  duskRect.setAttribute('opacity', (tw * 0.85).toFixed(3));
-  starsG.setAttribute('opacity', Math.max(0, 1 - L * 1.7).toFixed(3));
-  starsG.setAttribute('display', L > 0.6 ? 'none' : 'inline');
+  refreshSky(clockNow());
+  paintLight();
+  lastMinute = Math.floor(clockNow().getTime() / 60000);
+}
+
+// The light outdoors, from the time of day (daylight.js) and the weather (the
+// cloud cover, weather.js, in 40ths so a roll-in redraws it about 40 times).
+function paintLight() {
+  const st = sky, L = st.L, tw = st.twilight;
+  painted = Math.round(wx.cover * 40);
+  const c = painted / 40;
+  setAttr(dayRect, 'opacity', L.toFixed(3));
+  setAttr(duskRect, 'opacity', (tw * 0.85 * (1 - 0.6 * c)).toFixed(3));
+  // The stars fade by day and behind the clouds.
+  const stars = Math.max(0, 1 - L * 1.7) * (1 - c);
+  setAttr(starsG, 'opacity', stars.toFixed(3));
+  setAttr(starsG, 'display', stars < 0.01 ? 'none' : 'inline');
   for (const { st: stop, color, base } of cloudStops) {
-    stop.setAttribute('stop-color', mix(color, '#f4f7fd', L));
-    stop.setAttribute('stop-opacity', (base * (1 + 0.25 * L)).toFixed(3));
+    setAttr(stop, 'stop-color', mix(color, '#f4f7fd', L));
+    setAttr(stop, 'stop-opacity', (base * (1 + 0.25 * L)).toFixed(3));
   }
-  // The sun, warmer low down.
+  // The snow clouds, and the grey they bring over the sky (light enough to see the sun or the moon through).
+  for (const { st: stop, night, day } of weatherStops) setAttr(stop, 'stop-color', mix(night, day, L));
+  setAttr(overcast, 'display', c > 0 ? 'inline' : 'none');
+  setAttr(veil, 'opacity', (c * (0.4 + 0.1 * L)).toFixed(3));
+  if (c > 0) for (const s of storms) placeStorm(s, c);
+  // The sun, warmer low down, its glow dimmed by the clouds.
   if (st.sun.up) {
     const p = onPath(st.sun.p), alt = Math.max(0, Math.sin(Math.PI * Math.min(1, Math.max(0, st.sun.p))));
-    sunWrap.setAttribute('display', 'inline');
-    sunWrap.setAttribute('transform', `translate(${f1(p.x)} ${f1(p.y)})`);
-    sunDisc.setAttribute('fill', alt < 0.3 ? '#ffb85a' : '#ffe9a0');
-    sunGlow.setAttribute('opacity', (0.45 + 0.35 * Math.min(1, alt * 2)).toFixed(2));
-  } else sunWrap.setAttribute('display', 'none');
+    setAttr(sunWrap, 'display', 'inline');
+    setAttr(sunWrap, 'transform', `translate(${f1(p.x)} ${f1(p.y)})`);
+    setAttr(sunDisc, 'fill', alt < 0.3 ? '#ffb85a' : '#ffe9a0');
+    setAttr(sunGlow, 'opacity', ((0.45 + 0.35 * Math.min(1, alt * 2)) * (1 - 0.6 * c)).toFixed(2));
+  } else setAttr(sunWrap, 'display', 'none');
   // The moon (and its shimmer on the creek), while it is up.
   const m = onPath(st.moon.p);
   Object.assign(MOON, { x: m.x, y: m.y, up: st.moon.up });
-  moonWrap.setAttribute('transform', `translate(${f1(m.x)} ${f1(m.y)})`);
-  moonWrap.setAttribute('display', st.moon.up ? 'inline' : 'none');
-  halo.setAttribute('cx', f1(m.x)); halo.setAttribute('cy', f1(m.y));
-  halo.setAttribute('display', st.moon.up && L < 0.5 ? 'inline' : 'none');
-  shimmer.setAttribute('display', st.moon.up && L < 0.4 ? 'inline' : 'none');
+  setAttr(moonWrap, 'transform', `translate(${f1(m.x)} ${f1(m.y)})`);
+  setAttr(moonWrap, 'display', st.moon.up ? 'inline' : 'none');
+  setAttr(halo, 'cx', f1(m.x)); setAttr(halo, 'cy', f1(m.y));
+  setAttr(halo, 'display', st.moon.up && L < 0.5 ? 'inline' : 'none');
+  setAttr(shimmer, 'display', st.moon.up && L < 0.4 ? 'inline' : 'none');
   // Lamps and lanterns fade by day.
   const k = 1 - 0.85 * L;
-  for (const { st: stop, base } of glowStops) stop.setAttribute('stop-opacity', (base * k).toFixed(3));
-  // Daylight on everything outdoors: brighter and a touch less blue, warm at dawn and dusk.
-  S.worldSvg.style.filter = L < 0.01 && tw < 0.05 ? '' : `brightness(${(1 + 0.24 * L).toFixed(3)}) saturate(${(1 - 0.1 * L).toFixed(3)}) sepia(${(0.2 * tw).toFixed(3)})`;
-  lastMinute = Math.floor(clockNow().getTime() / 60000);
+  for (const { st: stop, base } of glowStops) setAttr(stop, 'stop-opacity', (base * k).toFixed(3));
+  // Daylight on everything outdoors: brighter and a touch less blue, warm at
+  // dawn and dusk; greyer and a little duller under cloud.
+  const filter = L < 0.01 && tw < 0.05 && c < 0.01 ? '' :
+    `brightness(${(1 + 0.24 * L - 0.1 * c * L).toFixed(3)}) saturate(${((1 - 0.1 * L) * (1 - 0.25 * c)).toFixed(3)}) sepia(${(0.2 * tw * (1 - 0.5 * c)).toFixed(3)})`;
+  if (S.worldSvg.style.filter !== filter) S.worldSvg.style.filter = filter;
 }
 
 function update(t, dt) {
@@ -781,12 +880,14 @@ function update(t, dt) {
     lamp.glow.setAttribute('r', (lamp.r * (0.9 + 0.12 * a)).toFixed(1));
     lamp.reflection?.setAttribute('opacity', (0.6 * a).toFixed(3));
   }
-  // Clouds drift; one passing the moon dims its halo.
+  // The cloud cover changed enough to show.
+  if (Math.round(wx.cover * 40) !== painted) paintLight();
+  // Clouds drift (faster while the snow clouds roll in or out); one passing the moon dims its halo.
   // They drift slowly, so a move every third frame is plenty (and each move repaints).
-  let cover = 0;
-  const moveNow = every(3);
+  let pass = 0;
+  const moveNow = every(3), hurry = 1 + 1.5 * wx.hurry;
   for (const c of clouds) {
-    if (!reducedMotion) c.x += c.speed * dt;
+    if (!reducedMotion) c.x += c.speed * hurry * dt;
     if (c.x >= 3600) c.x -= PERIOD;
     if (moveNow && seen(c.x, c.w + 200)) {
       c.node.setAttribute('transform', `translate(${c.x.toFixed(1)} ${c.y.toFixed(1)})`);
@@ -794,21 +895,29 @@ function update(t, dt) {
       c.twins[1].setAttribute('transform', `translate(${(c.x + PERIOD).toFixed(1)} ${c.y.toFixed(1)})`);
     }
     const d = Math.hypot(c.x - MOON.x, c.y - MOON.y);
-    cover = Math.max(cover, clamp(1 - d / (c.w * 0.75), 0, 1));
+    pass = Math.max(pass, clamp(1 - d / (c.w * 0.75), 0, 1));
   }
-  // The moon is seen through window L and from the yard.
+  lastPass = pass;
+  // The snow clouds are big, so each move redraws much of the sky: ten moves a second.
+  const cover = painted / 40;
+  const moveStorms = cover > 0 && every(6);
+  for (const s of storms) {
+    if (!reducedMotion) s.x += s.speed * hurry * dt;
+    if (s.x >= 4400) s.x -= PERIOD;
+    if (moveStorms && seenAny(s.x, s.w + 200)) placeStorm(s, cover);
+  }
+  // The moon is seen through window L and from the yard; dimmed under the snow clouds too.
   if (!seen(MOON.x, 260)) return;
-  setAttr(halo, 'opacity', (1 - cover * 0.65).toFixed(3));
-  setAttr(moonGroup, 'opacity', (1 - cover * 0.35).toFixed(3));
+  setAttr(halo, 'opacity', ((1 - pass * 0.65) * (1 - 0.5 * cover)).toFixed(3));
+  setAttr(moonGroup, 'opacity', ((1 - pass * 0.35) * (1 - 0.35 * cover)).toFixed(3));
   if (!moveNow) return;
   shimmer.setAttribute('transform', `translate(${(MOON.x - HOME.x + Math.sin(t * 1.3) * 2).toFixed(2)} 0)`);
-  shimmer.setAttribute('opacity', ((0.75 + 0.25 * Math.sin(t * 2.3)) * (1 - cover * 0.7)).toFixed(3));
+  shimmer.setAttribute('opacity', ((0.75 + 0.25 * Math.sin(t * 2.3)) * (1 - pass * 0.7) * (1 - 0.6 * cover)).toFixed(3));
 }
 
-export const moonCover = () => {
-  const o = Number(halo?.getAttribute('opacity') ?? 1);
-  return (1 - o) / 0.65;
-};
+// How much a passing cloud hides the moon now (0 to 1).
+let lastPass = 0;
+export const moonCover = () => lastPass;
 
 // --- hiding what can't be seen (cull.js) ----------------------------------------------------------
 // Once every toy is drawn: the parts of the still layers. Wide groups are
