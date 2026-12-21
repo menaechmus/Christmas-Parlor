@@ -133,7 +133,7 @@ function ornament(root, x, base, it) {
   }
   if (it.candle) {
     n.innerHTML = TAPER(14);
-    const tip = R(x, base - 18.6);
+    const tip = R(x + 4, base - 19);
     candle = flame(part('back', 3000), tip.x, tip.y, tip.k, { size: 0.8, glow: 7, light: 110 });
     hit(n, { label: 'Candle: blow it out or light it', size: 10, tap: () => { candle.lit = !candle.lit; if (!candle.lit) emit('smoke', tip.x, tip.y, 4, { vy: -20, spread: 8 }); play(candle.lit ? 'pop' : 'sigh', tip, { gain: 0.5 }); } });
     n.setAttribute('transform', `translate(${f1(x + 4)} ${base})`);
