@@ -445,6 +445,50 @@ dialog#help form { margin-top: 12px; text-align: center; }
 #yardbar[hidden], body.closeup #yardbar { display: none; }
 #yardbar .tool[aria-pressed="true"] { border-color: var(--gold); background: rgba(120, 70, 30, 0.85); }
 body.throwing #stage { cursor: crosshair; }
+/* --- snowballs (snowballs.js, finds.js) ------------------------------------------- */
+/* A snowman's snowball that got you: snow on the screen, over the yard and under the buttons. */
+#lens { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.lens-splat { position: absolute; will-change: transform, opacity; }
+.lens-splat svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 3px 5px rgba(20, 28, 60, 0.35)); }
+/* How many are found: over the yard's buttons. */
+#findpill {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(70px + env(safe-area-inset-bottom));
+  min-height: 38px;
+  padding: 4px 16px 4px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+#findpill[hidden], body.closeup #findpill, body.game #findpill { display: none; }
+#findpill b { color: var(--gold); font-weight: 800; font-size: 1.1em; }
+#findpill .ico svg { width: 24px; height: 24px; }
+#findpill.bump { animation: findbump 0.5s ease-out; }
+@keyframes findbump { 35% { transform: translateX(-50%) scale(1.18); border-color: var(--gold); } }
+@media (prefers-reduced-motion: reduce) { #findpill.bump { animation: none; } }
+.find-tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.find { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+.find .ico { position: relative; display: grid; place-items: center; width: 100%; max-width: 92px; height: 62px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); border: 1px dashed var(--panel-edge); }
+.find.got .ico { background: rgba(130, 160, 220, 0.24); border: 1px solid var(--gold); }
+.find .ico svg { width: 64px; height: 54px; display: block; }
+.find:not(.got) .ico svg { filter: brightness(0); opacity: 0.3; }
+.find .ico i { position: absolute; font: 700 1.7rem/1 Georgia, serif; color: var(--gold); text-shadow: 0 1px 4px #000; }
+.find .lbl { font-size: 0.74rem; line-height: 1.15; color: var(--ink-dim); }
+.find.got .lbl { color: var(--ink); font-weight: 600; }
+.finds-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; margin-top: 8px; color: var(--ink); }
+#panel .finds-foot .tally { margin: 0; flex-wrap: nowrap; align-items: center; }
+#panel .finds-foot b { color: var(--gold); font-size: 1.15em; }
+#panel.compact .find .ico { height: 50px; }
+#panel.compact .find .ico svg { width: 52px; height: 44px; }
+#panel.compact .find-tiles { gap: 6px; }
+#panel.tiny .find .ico { height: 40px; }
+#panel.tiny .find .ico svg { width: 42px; height: 35px; }
+#panel.tiny .find .lbl { font-size: 0.66rem; }
+#panel.tiny .find-tiles { gap: 4px 5px; }
+#panel.tiny .finds-foot { min-height: 36px; margin-top: 4px; }
+@media (max-width: 660px) { .find-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-height: 520px) and (orientation: landscape) { #panel.finds { width: min(560px, 66vw); } }
 /* Too narrow for the full words in one row (about 855px): one word each. */
 @media (max-width: 880px) {
   #yardbar { flex-wrap: nowrap; }

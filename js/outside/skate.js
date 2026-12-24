@@ -21,7 +21,7 @@ import { ICON } from '../core/icons.js';
 import { clockNow, onTimeChange } from '../core/clock.js';
 import { refreshSky } from '../core/daylight.js';
 import { yardAction } from './outside.js';
-import { stopThrowing } from './play.js';
+import { stopThrowing } from './snowballs.js';
 import { LOOKS, benchMarkup } from './pond.js';
 import { pineMarkup } from './world.js';
 import { bareTree, bush, stoneWall, hedge } from './scenery.js';

@@ -21,6 +21,7 @@ const DEFAULTS = {
   presentRound: 0,
   books: {},                   // the page reached in each book
   snowballBest: 0,             // the best score at the snowball gallery
+  snowFinds: [],               // what snowballs have set off in the yard (outside/finds.js): ids
   skateBest: 0,                // the best score skating on the pond
   sledBest: { easy: 0, hard: 0 },   // the best time down each sledding run (seconds; 0: none yet)
   sledCourse: 'easy',          // the run last chosen: easy | hard
@@ -79,6 +80,7 @@ function clean(raw) {
   out.piano = Number.isInteger(raw.piano) && raw.piano >= 0 && raw.piano < 20 ? raw.piano : 0;
   out.presentRound = Number.isInteger(raw.presentRound) && raw.presentRound >= 0 ? raw.presentRound % 60 : 0;
   out.snowballBest = Math.round(num(raw.snowballBest, 0, 0, 9999));
+  if (Array.isArray(raw.snowFinds)) out.snowFinds = [...new Set(raw.snowFinds.filter(x => typeof x === 'string' && /^[a-z]{1,12}$/.test(x)))].slice(0, 12);
   out.skateBest = Math.round(num(raw.skateBest, 0, 0, 99999));
   if (isObj(raw.sledBest)) for (const k of ['easy', 'hard']) out.sledBest[k] = Math.round(num(raw.sledBest[k], 0, 0, 999) * 100) / 100;
   out.sledCourse = oneOf(raw.sledCourse, ['easy', 'hard'], d.sledCourse);

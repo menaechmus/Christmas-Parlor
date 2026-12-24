@@ -44,7 +44,7 @@ initDecor();
 // leaves the rest of the room working.
 const TOYS = ['./room/tree.js', './room/presents.js', './room/fireplace.js', './room/stockings.js', './room/musicbox.js', './room/nutcrackers.js', './room/clocks.js', './room/train.js', './room/bookcase.js', './room/globe.js', './room/table.js', './room/dog.js', './room/cat.js',
   './room/gingerbread.js', './room/critters.js', './outside/outside.js', './outside/snowman.js', './outside/play.js', './room/teddies.js',
-  './outside/town.js', './outside/santa.js', './outside/postclock.js', './room/painting.js', './outside/pond.js', './outside/scenery.js', './outside/house.js', './outside/gallery.js', './outside/skate.js', './outside/sled.js', './room/calendar.js', './room/piano.js', './room/recital.js', './room/feast.js', './room/atlas.js'];
+  './outside/town.js', './outside/santa.js', './outside/postclock.js', './room/painting.js', './outside/pond.js', './outside/scenery.js', './outside/house.js', './outside/snowballs.js', './outside/gallery.js', './outside/skate.js', './outside/sled.js', './room/calendar.js', './room/piano.js', './room/recital.js', './room/feast.js', './room/atlas.js'];
 
 // Each SVG is drawn once over a margin wider than the screen and kept on the
 // graphics card; turning just slides it (a CSS transform), so nothing is
@@ -242,6 +242,42 @@ window.__xmas = {
       const G = m.galleryApi.game;
       for (let i = 0; i < Number(p.get('throws') || 0); i++) { m.galleryApi.throwAt({ x: G.wreath.x + (i % 3) * 14, y: G.wreath.y }); step(0.7); }
       step(Number(p.get('st') || 2));
+    },
+    // Snowballs on, thrown at &at=x,y;x,y;... (world points, &gap= seconds apart), then &st= seconds on.
+    // &event=santa (hit as he flies over) | sled (a sledder spilled) | incoming | splat (a snowman's) | panel;
+    // &found=hat,roof,... ticks those off first (all: every one); &on=0 leaves the pill out.
+    async snowballs(p) {
+      const { store } = await import('./core/store.js');
+      const { FINDS, findsApi } = await import('./outside/finds.js');
+      const found = p.get('found');
+      if (found) store.snowFinds = found === 'all' ? FINDS.map(f => f[0]) : found.split(',');
+      await this.outside();
+      const { snowballsApi: sb } = await import('./outside/snowballs.js');
+      sb.throwing = p.get('on') !== '0';
+      const ev = p.get('event'), st = Number(p.get('st') || 1);
+      if (ev === 'santa') {
+        const { santaApi } = await import('./outside/santa.js');
+        santaApi.fly(-1);
+        for (let i = 0; i < 400 && santaApi.flight.x > Number(p.get('x') || 700); i++) step(1 / 30);
+        sb.throwAt({ x: santaApi.flight.x, y: santaApi.pathY(santaApi.flight.x) - 6 });
+        step(0.6);
+      } else if (ev === 'sled') {
+        const { sledders, sledGo, tumble } = await import('./outside/play.js');
+        const r = sledders[Number(p.get('who') || 0)];
+        sledGo(1, r);
+        step(Number(p.get('down') || 2.6));
+        tumble(r);
+      } else if (ev === 'incoming' || ev === 'splat') {
+        const { men } = await import('./outside/snowman.js');
+        sb.sendAtYou({ x: men[0].x + 30, y: men[0].y - 100 });
+        if (ev === 'splat') step(sb.INCOMING + 0.05);
+      } else if (ev === 'panel') (await import('./core/ui.js')).openCloseup(findsApi.list);
+      for (const at of (p.get('at') || '').split(';').filter(Boolean)) {
+        const [x, y] = at.split(',').map(Number);
+        sb.throwAt({ x, y });
+        step(Number(p.get('gap') || 0.6));
+      }
+      step(st);
     },
     // Skating on the pond (&who=red|blue; &trick=spin|split|star|tuck, &st= seconds into it;
     // &x=&z= where on the ice, &th= facing in degrees; &fall=1 sits them down; &pick=0 stays at the picker).

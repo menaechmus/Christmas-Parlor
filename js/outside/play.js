@@ -1,107 +1,25 @@
-// Playing in the yard. "Snowballs": tap anywhere to throw one there; it
-// knocks a snowman's hat (or now and then his head) off, shakes snow off the
-// pines, splats on the house's windows or in the snow. Sledding: a child on
-// a red sled and an older kid on a long wooden toboggan take turns down the
-// hill, each on their own now and then. They glide out across the yard to a
-// stop (the toboggan much farther, past the bridge path), stand up, and pull
-// their sleds back up. A tap on a rider at the top sends them off ("Go
-// sledding" opens the race, sled.js). They pass behind the snowmen, the
-// clock and the big pines.
+// Sledding in the yard: a child on a red sled and an older kid on a long
+// wooden toboggan take turns down the hill, each on their own now and then.
+// They glide out across the yard to a stop (the toboggan much farther, past
+// the bridge path), stand up, and pull their sleds back up. A tap on a rider
+// at the top sends them off ("Go sledding" opens the race, sled.js), and a
+// snowball on the way down spills them off (snowballs.js). They pass behind
+// the snowmen, the clock and the big pines.
 
 import { el, g, f1, rr } from '../core/util.js';
 import { S } from '../core/scene.js';
-import { yardCam, view } from '../core/camera.js';
-import { onFrame, tween, still, reducedMotion, time } from '../core/loop.js';
-import { hit, interceptTaps } from '../core/input.js';
+import { onFrame, still, reducedMotion, time } from '../core/loop.js';
+import { hit } from '../core/input.js';
 import { play } from '../core/sound.js';
 import { emit } from '../core/fx.js';
-import { toast } from '../core/ui.js';
 import { hillY, HILL } from './world.js';
-import { yardAction } from './outside.js';
-import { hitSnowman, snowmanAt } from './snowman.js';
 
-let layer, splats, sledLayer;
+let sledLayer;
 
 export function init() {
-  layer = g(S.world.play);         // snowballs fly in front of everything
-  splats = g(S.world.play);
   sledLayer = g(S.world.sled);     // the sledders pass behind the pines, snowmen and clock
-  yardAction('throw', toggleThrow);
   // "Go sledding" opens the sledding race (sled.js); a tap on a rider still sends them down.
   initSledders();
-}
-
-// --- snowballs ---------------------------------------------------------------------------------
-let throwing = false, landHook = null;
-// The snowball gallery (gallery.js) judges where snowballs land while it runs:
-// fn(pt) returns true if it dealt with the landing.
-export function setLandHook(fn) { landHook = fn; }
-// Turns off "Snowballs" (tap to throw anywhere), e.g. when the gallery starts.
-export function stopThrowing() {
-  const btn = document.querySelector('#yardbar [data-act="throw"]');
-  if (throwing && btn) toggleThrow(btn);
-}
-function toggleThrow(btn) {
-  throwing = !throwing;
-  btn.setAttribute('aria-pressed', String(throwing));
-  document.body.classList.toggle('throwing', throwing);
-  interceptTaps(throwing ? (pt, node) => { if (S.mode !== 'outside' || node?.closest?.('#ui')) return false; throwAt(pt); return true; } : null);
-  if (throwing) toast('Tap anywhere to throw a snowball!', 2.4);
-}
-
-export function throwAt(pt) {
-  const from = yardCam.toLogical(view.w * (0.4 + Math.random() * 0.2), view.h + 40);
-  const ball = el('circle', { r: 12, fill: '#f4f8ff', stroke: '#c9d4ea', 'stroke-width': 1.5 }, layer);
-  play('throw', { x: pt.x, y: pt.y });
-  const dur = 0.55;
-  tween(dur, q => {
-    const x = from.x + (pt.x - from.x) * q;
-    const y = from.y + (pt.y - from.y) * q - Math.sin(q * Math.PI) * 140;
-    ball.setAttribute('cx', f1(x)); ball.setAttribute('cy', f1(y));
-    ball.setAttribute('r', f1(14 - q * 9));
-  }, { every: 'frame', done: () => { ball.remove(); land(pt); } });   // thrown by you: smooth
-}
-
-function land(pt) {
-  if (landHook?.(pt)) return;
-  play('thud', pt);
-  emit('puff', pt.x, pt.y, 12, { space: 'world', spread: 90, vy: -60 });
-  const man = snowmanAt(pt.x, pt.y);
-  if (man) {
-    const where = hitSnowman(pt.x, pt.y, man);
-    if (where === 'hat') toast('Hats off!', 1.4);
-    else if (where === 'head') toast('Oops! Heads up!', 1.6);
-    splat(pt, 0.6);
-    return;
-  }
-  for (const p of S.pines || []) {
-    if (Math.abs(pt.x - p.x) < p.h * 0.28 && pt.y < p.y && pt.y > p.y - p.h) {
-      // Snow tumbles off the branches.
-      emit('puff', p.x, p.y - p.h * 0.6, 30, { space: 'world', spread: p.h * 0.6, vy: 40, jitter: p.h * 0.2 });
-      tween(0.7, q => p.node.setAttribute('transform', `rotate(${f1(Math.sin(q * 25) * 2 * (1 - q))} ${p.x} ${p.y})`));
-      play('swoosh', pt, { gain: 0.4 });
-      return;
-    }
-  }
-  // Bare trees and bushes (scenery.js), nearest first: they shake and shed snow.
-  const near = (S.scenery || []).filter(p => Math.abs(pt.x - p.x) < p.w / 2 && pt.y < p.y + 4 && pt.y > p.y - p.h);
-  const p = near.sort((a, b) => b.y - a.y)[0];
-  if (p) {
-    p.hits = (p.hits || 0) + 1;
-    emit('puff', pt.x, Math.min(pt.y, p.y - p.h * 0.4), p.shake ? 22 : 10, { space: 'world', spread: Math.min(p.w, 160) * 0.5, vy: 40, jitter: p.h * 0.2 });
-    if (p.shake) tween(0.7, q => p.node.setAttribute('transform', `translate(0 ${f1(p.y)}) rotate(${f1(Math.sin(q * 25) * 2.4 * (1 - q))} ${p.x} 0)`));
-    play('swoosh', pt, { gain: 0.35 });
-    splat(pt, 0.5);
-    return;
-  }
-  splat(pt, 1);
-}
-
-function splat(pt, size) {
-  const s = el('g', { transform: `translate(${f1(pt.x)} ${f1(pt.y)}) scale(${size})` }, splats);
-  s.innerHTML = `<ellipse rx="14" ry="5" fill="#fbfdff"/><circle cx="-12" cy="-3" r="3" fill="#fbfdff"/><circle cx="13" cy="-2" r="2.4" fill="#fbfdff"/><circle cx="6" cy="-6" r="2" fill="#fbfdff"/>`;
-  tween(10, q => s.setAttribute('opacity', (1 - Math.max(0, q - 0.6) / 0.4).toFixed(2)), { done: () => s.remove() });
-  if (splats.childElementCount > 30) splats.firstChild.remove();
 }
 
 // --- sledding ------------------------------------------------------------------------------------
@@ -198,6 +116,27 @@ export function sledGo(power = 1, r = sledders[0]) {
   return true;
 }
 
+// Where the middle of a rider is, and the y of the snow they are on (snowballs.js).
+export function sledderMid(r) {
+  const base = groundY(r, r.x);
+  return { x: r.x, y: (r.air ? r.air.y : base) - (r.state === 'stand' || r.state === 'walk' ? 19 : 13) * r.scale, base };
+}
+
+// Knocks a rider on the way down off their sled: over they roll in the snow,
+// the sled sliding on ahead, and then they get up and pull it back up the
+// hill. False if they are not sliding.
+const TUMBLE = { roll: 0.85, end: 1.5 };   // seconds rolling, and till they are on their feet
+export function tumble(r) {
+  if (r.state !== 'down') return false;
+  Object.assign(r, { state: 'tumble', tumbleT: time.t, tumbleX: r.x, slide: Math.min(46, 14 + r.v * 0.22), puffT: 0 });
+  r.trail = [];
+  const at = { x: r.x, y: groundY(r, r.x) };
+  play('swoosh', at, { gain: 0.6 });
+  play('giggle', at, { gain: 0.6, delay: 1 });
+  emit('puff', at.x + 8, at.y - 6, 9, { space: 'world', spread: 90, vy: -50, vx: 30, scale: 0.7 });
+  return true;
+}
+
 function updateSledders(t, dt) {
   if (still) { for (const r of sledders) drawSledder(r, t); return; }
   for (const r of sledders) stepSledder(r, t, dt);
@@ -235,6 +174,17 @@ function stepSledder(r, t, dt) {
       else if (r.v <= 2) r.v = 2;   // never stuck halfway down
     }
     r.trail.push([r.x, r.air ? null : groundY(r, r.x) + 1]);
+  } else if (r.state === 'tumble') {
+    const e = t - r.tumbleT;
+    r.x = r.tumbleX - r.slide * (1 - (1 - Math.min(1, e / TUMBLE.roll)) ** 2);
+    if (r.air) {      // knocked off in mid-air: down they come
+      r.air.vy += 600 * dt;
+      r.air.y += r.air.vy * dt;
+      if (r.air.y >= groundY(r, r.x)) r.air = null;
+    }
+    r.puffT -= dt;
+    if (e < TUMBLE.roll && r.puffT <= 0) { r.puffT = 0.09; emit('puff', r.x + rr(6, 18), groundY(r, r.x) - 2, 2, { space: 'world', spread: 40, vy: -34, vx: 26, scale: 0.45 }); }
+    if (e >= TUMBLE.end) { r.state = 'stand'; r.v = 0; r.air = null; r.standT = t; r.stopX = r.x; }
   } else if (r.state === 'stand') {
     // Up on their feet, a stretch, and turn for home.
     if (t - r.standT > 0.9) r.state = 'walk';
@@ -253,8 +203,24 @@ function setT(r, key, node, value) {
   node.setAttribute('transform', value);
 }
 
+// Rolling head over heels down the hill, to end sitting in the snow, dazed,
+// with the sled a little way on: where it will be as they stand (drawSledder).
+function drawTumble(r, t) {
+  const k = r.scale, e = t - r.tumbleT;
+  const q = Math.min(1, e / TUMBLE.roll), roll = q * q * (3 - 2 * q);
+  const y = r.air ? r.air.y : groundY(r, r.x);
+  const mid = 13 * k, hop = Math.sin(Math.min(1, e / 0.3) * Math.PI) * 9;    // the middle of them, as they roll
+  const daze = e > TUMBLE.roll && !reducedMotion ? Math.sin((e - TUMBLE.roll) * 16) * 5 * Math.max(0, 1 - (e - TUMBLE.roll) / 0.5) : 0;
+  const lean = Math.atan(slopeAt(r.x)) * 57.3;
+  setT(r, 'rider', r.riderNode, `translate(${f1(r.x)} ${f1(y - mid - hop + 3 * k * roll)}) rotate(${f1((reducedMotion ? 0 : -360 * roll) + lean + daze)}) translate(0 ${f1(mid)}) scale(${-k} ${k})`);
+  const ahead = r.behind * k / 1.6 * 1.4 * (1 - (1 - Math.min(1, e / 1.1)) ** 2);
+  const sx = r.x - ahead, sy = groundY(r, sx);
+  setT(r, 'sled', r.sledNode, `translate(${f1(sx)} ${f1(sy)}) rotate(${f1(Math.atan(slopeAt(sx)) * 57.3)}) scale(${-k} ${k})`);
+}
+
 function drawSledder(r, t) {
   const S_ = r.scale;
+  if (r.state === 'tumble') return drawTumble(r, t);
   const riding = r.state === 'top' || r.state === 'down';
   const standing = !riding;
   // Seated and sliding left: mirrored. Standing and walking: facing right.
@@ -298,6 +264,6 @@ function drawSledder(r, t) {
 }
 
 export const playApi = {
-  throwAt, sledGo, sledders,
+  sledGo, sledders, tumble, sledderMid,
   get sled() { return sledders[0]; },
 };

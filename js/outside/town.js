@@ -23,6 +23,15 @@ const CENTRE = 1060;         // buildings show the side that faces here
 
 const WARM = '#ffd98a', WARM2 = '#fff0c0', DARK = '#2b3352';
 
+// Whether any of the church, or of the town, is at (x, y), for snowballs.
+export const CHURCH = { x: 1112, base: BASE };
+export function churchAt(x, y) {
+  const up = BASE - y, dx = Math.abs(x - CHURCH.x);
+  if (up < 0 || up > 97) return false;
+  return dx < (up < 26 ? 21 : up < 41 ? Math.max(8, 21 * (41 - up) / 15) : up < 66 ? 8 : 1.5 + 6.5 * (97 - up) / 31);
+}
+export const townAt = (x, y) => x > SPAN[0] && x < SPAN[1] && y > BASE - 38;
+
 let layer, folk, toggles = [], walkers = [], carolers = [], bellNode, churchTop;
 let lightTw = [], smokes = [];   // the twinkling lights, by group; the chimneys' smoke
 
@@ -172,7 +181,7 @@ function drawFrontRow() {
   building(front, { x: 893, w: 36, h: 30, wall: '#9a4a40', kind: 'eave', chimney: 1, door: 'right' });
   building(front, { x: 936, w: 34, h: 26, wall: '#5a6a8a', shop: true, goods: ['#e04848', '#4aa0e0', '#f0c040', '#58c070'], awning: ['#c1272d', '#f4efe2'], chimney: -1, rows: 2 });
   building(front, { x: 975, w: 24, h: 32, wall: '#6a7a98', chimney: 1, gableWindow: true, door: 'left' });
-  drawChurch(front, 1112);
+  drawChurch(front, CHURCH.x);
   building(front, { x: 1160, w: 34, h: 24, wall: '#7a5a46', shop: true, goods: ['#e8c890', '#c08a50', '#f4e0b0', '#a06030'], awning: ['#2f7a46', '#f4efe2'], chimney: 1, rows: 2 });
   building(front, { x: 1202, w: 30, h: 28, wall: '#a0806a', kind: 'eave', chimney: -1 });
   building(front, { x: 1244, w: 34, h: 22, wall: '#8a6a7a', gableWindow: true, chimney: 1, door: 'right' });
@@ -221,10 +230,10 @@ function drawChurch(parent, cx) {
 }
 
 function ringBell() {
-  const x = 1112, y = churchTop + 20;
+  const x = CHURCH.x, y = churchTop + 20;
   for (let i = 0; i < 3; i++) playBell(196, { x, y, gain: 0.55, delay: i * 1.7, length: 3.2, bright: 0.6 });
   if (S.mode === 'outside') emit('note', x, y, 3, { space: 'world', spread: 14, vy: -20 });
-  tween(5, q => bellNode.setAttribute('transform', `rotate(${f1(Math.sin(q * 5 * Math.PI * 2 / 1.7) * 24 * (1 - q * 0.6))} 1112 ${churchTop + 26})`));
+  tween(5, q => bellNode.setAttribute('transform', `rotate(${f1(Math.sin(q * 5 * Math.PI * 2 / 1.7) * 24 * (1 - q * 0.6))} ${CHURCH.x} ${churchTop + 26})`));
   bellRings++;
 }
 let bellRings = 0;

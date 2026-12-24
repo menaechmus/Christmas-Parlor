@@ -10,7 +10,7 @@
 // Interactions are timelines read off the room clock every frame (not
 // promises), so the driver's step() plays them through exactly.
 
-import { g, el, f1, rr, pick, lerp, clamp, ease, chance } from '../core/util.js';
+import { g, el, f1, rr, pick, lerp, clamp, ease, chance, setAttr } from '../core/util.js';
 import { S } from '../core/scene.js';
 import { onFrame, tween, time, still, reducedMotion, after } from '../core/loop.js';
 import { hit } from '../core/input.js';
@@ -134,14 +134,17 @@ export function snowmanBox(m = men[0]) {
   return { x: m.x - 34 * sz, y: m.y - 150 * sz, w: 68 * sz, h: 152 * sz, sz };
 }
 
-// The snowman at a world point, nearer one first.
-export function snowmanAt(px, py) {
-  for (const m of [...men].sort((a, b) => b.y - a.y)) {
-    const b = snowmanBox(m);
-    if (px > b.x && px < b.x + b.w && py > b.y - 30 && py < b.y + b.h) return m;
-  }
-  return null;
+// Which part of snowman m is at a world point: 'hat', 'head', 'body' or null
+// (the balls he is made of, and a little over).
+export function partAt(m, px, py) {
+  const { x, y } = toLocal(m, px, py), over = 3;
+  if (!m.hat.off && store[m.key].hat !== 'none' && Math.abs(x) < 14 + over && y > -152 - over && y < -127) return 'hat';
+  if (Math.hypot(x - m.head.x, y + 115 - m.head.y) < 17 + over) return 'head';
+  return Math.hypot(x, y + 78) < 23 + over || (Math.hypot(x, y + 30) < 31 + over && y < 4) ? 'body' : null;
 }
+
+// The snowman at a world point, nearer one first.
+export const snowmanAt = (px, py) => [...men].sort((a, b) => b.y - a.y).find(m => partAt(m, px, py)) ?? null;
 
 // --- drawing -----------------------------------------------------------------------------------
 function setT(m, key, node, value) {
@@ -217,9 +220,13 @@ function update(t, dt) {
     nextTogether -= dt;
     if (nextTogether <= 0) {
       const dressing = S.focus && men.some(m => m.closeup === S.focus);
-      if (dressing || reducedMotion || men.some(m => m.hat.off || m.hatBusy)) nextTogether = 6;
+      if (dressing || reducedMotion || men.some(m => m.hat.off || m.hatBusy || m.fling)) nextTogether = 6;
       else { const r = Math.random(); r < 0.45 ? volley() : r < 0.7 ? headOff() : r < 0.85 ? waveTogether() : chat(); }
     }
+  }
+  for (const m of men) {
+    if (m.owes && !busy(m)) { const { until, release } = m.owes; m.owes = null; if (t < until) throwAtYou(m, release); }
+    if (m.fling) flingStep(m, t);
   }
   updateBalls(t);
   for (const m of men) draw(m, t);
@@ -260,13 +267,57 @@ export function hitSnowman(px, py, m = snowmanAt(px, py) || men[0]) {
     knockHat(m, px < m.x ? m.faces : -m.faces);
     return 'hat';
   }
-  if (local.y < -98 && !together && !m.hat.off && chance(1 / 3)) {
+  if (local.y < -98 && !together && !m.fling && !m.hat.off && chance(1 / 3)) {
     headOff(m);
     return 'head';
   }
   m.wobbleT = time.t;
   m.squintT = time.t;
   return 'body';
+}
+
+// A lump of the player's snow, stuck where it hit: it goes with him (and with
+// his head, if that is where it is) until it drops off.
+export function stickSnow(m, px, py) {
+  const { x, y } = toLocal(m, px, py), onHead = Math.hypot(x, y + 115) < 20;
+  const host = onHead ? m.parts.head : m.node;
+  if (!host) return;
+  const lump = g(host, { class: 'stuck-snow', transform: `translate(${f1(x)} ${f1(y)}) scale(${onHead ? 0.6 : 0.8})` }, `
+    <path d="M-9 1C-11 -5 -5 -9 0 -8C7 -10 11 -4 9 1C11 6 5 9 0 8C-6 10 -10 6 -9 1Z" fill="#a9b8d6" transform="translate(.8 1.6)"/>
+    <path d="M-9 1C-11 -5 -5 -9 0 -8C7 -10 11 -4 9 1C11 6 5 9 0 8C-6 10 -10 6 -9 1Z" fill="#fdfeff"/>
+    <path d="M-5 3q4 3 9 0" stroke="#c6d2e8" stroke-width="1.6" fill="none" stroke-linecap="round"/>
+    <circle cx="-12" cy="-4" r="1.6" fill="#fdfeff" stroke="#a9b8d6" stroke-width=".5"/><circle cx="12" cy="4" r="1.8" fill="#fdfeff" stroke="#a9b8d6" stroke-width=".5"/>`);
+  tween(9, q => setAttr(lump, 'opacity', (1 - Math.max(0, q - 0.75) * 4).toFixed(2)), { done: () => lump.remove() });
+  const lumps = m.node.querySelectorAll('.stuck-snow');
+  if (lumps.length > 6) lumps[0].remove();
+}
+
+// --- throwing ------------------------------------------------------------------------------------------
+const THROW = { release: 0.45, end: 0.95 };   // seconds into the throw that the ball leaves his hand, and that he is done
+// How he stands e seconds into a throw: wind up, fling, follow through.
+function windUp(m, e) {
+  m.ov.armR = e < 0.35 ? -75 * ease.out(e / 0.35) : e < 0.5 ? lerp(-75, 40, (e - 0.35) / 0.15) : e < THROW.end ? 40 * (1 - (e - 0.5) / 0.45) : undefined;
+  m.ov.lean = e < 0.35 ? -3 * (e / 0.35) : e < 0.6 ? lerp(-3, 4, (e - 0.35) / 0.25) : e < THROW.end ? 4 * (1 - (e - 0.6) / 0.35) : undefined;
+}
+
+// Throws one back at the player: a moment to shake off the snow, then the
+// wind-up; release(hand) as the ball leaves his hand, a world point. Busy
+// with the other one, he owes you one, and throws it as soon as he is free
+// (within OWES seconds). (Moving things kept still: he just waves.)
+const OWES = 12;
+export function throwAtYou(m, release) {
+  if (m.fling) return;
+  if (busy(m)) m.owes = { until: time.t + OWES, release };
+  else if (reducedMotion) wave(m);
+  else m.fling = { t0: time.t + 0.5, release };
+}
+
+function flingStep(m, t) {
+  const e = t - m.fling.t0;
+  if (e < 0) return;
+  windUp(m, e);
+  if (e >= THROW.release && m.fling.release) { const go = m.fling.release; m.fling.release = null; go(hand(m)); }
+  if (e >= THROW.end) { m.ov = {}; m.fling = null; }
 }
 
 // --- playing together ---------------------------------------------------------------------------------
@@ -280,14 +331,12 @@ export function volley(n = 2 + Math.floor(Math.random() * 3), first = pick(men))
     step(t) {
       if (left > 0 && t >= throwT) {
         const e = t - throwT, T = thrower;
-        // Wind up, fling, follow through.
-        T.ov.armR = e < 0.35 ? -75 * ease.out(e / 0.35) : e < 0.5 ? lerp(-75, 40, (e - 0.35) / 0.15) : e < 0.95 ? 40 * (1 - (e - 0.5) / 0.45) : undefined;
-        T.ov.lean = e < 0.35 ? -3 * (e / 0.35) : e < 0.6 ? lerp(-3, 4, (e - 0.35) / 0.25) : e < 0.95 ? 4 * (1 - (e - 0.6) / 0.35) : undefined;
-        if (!released && e >= 0.45) {
+        windUp(T, e);
+        if (!released && e >= THROW.release) {
           released = true;
           throwBall(T, other(T), chance(0.33) ? 'hat' : 'body');
         }
-        if (e >= 0.95) {
+        if (e >= THROW.end) {
           T.ov = {};
           left--;
           released = false;
@@ -486,7 +535,7 @@ function wardrobe(m) {
 export const snowmanApi = {
   get closeup() { return men[0].closeup; },
   build: (m = men[0]) => build(m),
-  hitSnowman, snowmanBox, snowmanAt, men, volley, headOff, chat, waveTogether, balls,
+  hitSnowman, snowmanBox, snowmanAt, partAt, throwAtYou, men, volley, headOff, chat, waveTogether, balls,
   headOffOf: i => headOff(men[i]),
   get together() { return together; },
   hits,

@@ -2,17 +2,21 @@
 // night sky every so often with sleigh bells, sometimes right across the
 // moon. Rudolph leads with his nose aglow; eight reindeer gallop in pairs;
 // a trail of sparkles follows. Seen through the windows and from the yard.
-// Tap him (outdoors, or on the window glass as he passes) and he waves.
+// Tap him (outdoors, or on the window glass as he passes) and he waves. Hit
+// him with a snowball (snowballs.js) and he waves and drops a present, which
+// comes down into the yard on a parachute: tap it to open it.
 
-import { el, g, f1, rr } from '../core/util.js';
+import { el, g, f1, rr, clamp, lerp, pick, setAttr } from '../core/util.js';
 import { S } from '../core/scene.js';
-import { onFrame, still, reducedMotion, time } from '../core/loop.js';
+import { onFrame, tween, still, reducedMotion, time } from '../core/loop.js';
 import { nearView, yardCam } from '../core/camera.js';
+import { offsetOf } from '../core/pano.js';
 import { hit } from '../core/input.js';
 import { play } from '../core/sound.js';
 import { emit } from '../core/fx.js';
 import { toast } from '../core/ui.js';
 import { MOON } from './world.js';
+import { men } from './snowman.js';
 
 const K = 0.7;          // design units to world units: the team is about 85 long
 const PAIRS = 4;
@@ -106,6 +110,7 @@ export function init() {
     if (Math.hypot(pt.x - cx, pt.y - cy) < 110) greet();
   });
   onFrame(update, 35);
+  onFrame(presentFalls, 36);
 }
 
 // --- flying --------------------------------------------------------------------------------------
@@ -218,4 +223,136 @@ function update(t, dt) {
   });
 }
 
-export const santaApi = { fly, flight, pathY, greet, get flights() { return flights; }, get greets() { return greets; } };
+// --- hit by a snowball -----------------------------------------------------------------------------
+// Where he is now (null when he isn't flying), and whether (x, y) is on the
+// sleigh or the team, `slack` units over.
+export const santaSpot = () => (flight.on ? { x: flight.x, y: pathY(flight.x) } : null);
+export function santaAt(x, y, slack = 0) {
+  if (!flight.on) return null;
+  const cx = flight.x + flight.dir * K * 44, cy = pathY(cx) - 9;
+  return ((x - cx) / (52 + slack)) ** 2 + ((y - cy) / (12 + slack)) ** 2 <= 1 ? 'santa' : null;
+}
+// He'll be along within `s` seconds.
+export const santaSoon = s => { next = Math.min(next, s); };
+
+// What can be in a present: what it is called, and its picture (its foot at 0,0).
+const GIFTS = [
+  ['A teddy bear!', '<circle cx="-6.4" cy="-25" r="3.6" fill="#9a6838"/><circle cx="6.4" cy="-25" r="3.6" fill="#9a6838"/><circle cx="-6.4" cy="-25" r="1.8" fill="#d8b080"/><circle cx="6.4" cy="-25" r="1.8" fill="#d8b080"/><ellipse cx="-6" cy="-2.6" rx="4.4" ry="3" fill="#8a5a2e"/><ellipse cx="6" cy="-2.6" rx="4.4" ry="3" fill="#8a5a2e"/><ellipse cx="0" cy="-8" rx="8" ry="8" fill="#a8743e"/><ellipse cx="0" cy="-7" rx="4.8" ry="5.4" fill="#d8b080"/><path d="M-7 -11l-5 4M7 -11l5 4" stroke="#a8743e" stroke-width="4" stroke-linecap="round"/><circle cx="0" cy="-19.4" r="8" fill="#a8743e"/><ellipse cx="0" cy="-17" rx="3.8" ry="3" fill="#e4c498"/><circle cx="-3.2" cy="-21" r="1" fill="#1e1410"/><circle cx="3.2" cy="-21" r="1" fill="#1e1410"/><ellipse cx="0" cy="-18.4" rx="1.4" ry="1" fill="#1e1410"/><path d="M-5 -12.4q5 2.6 10 0l-1 -2.4q-4 1.6 -8 0z" fill="#c1272d"/>'],
+  ['A candy cane!', '<path d="M4 0V-20A5.5 5.5 0 0 0 -7 -20V-17" fill="none" stroke="#fbf6ee" stroke-width="5.6" stroke-linecap="round"/><path d="M4 0V-20A5.5 5.5 0 0 0 -7 -20V-17" fill="none" stroke="#d42a33" stroke-width="5.6" stroke-dasharray="3 4.4"/><path d="M2.6 0V-20" stroke="#fff" stroke-width="1" opacity=".6"/><path d="M4 -8l-7 -4v8zM4 -8l7 -4v8z" fill="#2f7a46"/><circle cx="4" cy="-8" r="1.8" fill="#1f5a32"/>'],
+  ['A little red train!', '<rect x="-15" y="-8" width="27" height="5" rx="1" fill="#8a1a22"/><rect x="-14" y="-19" width="11" height="12" rx="1" fill="#c1272d"/><rect x="-11.4" y="-16.4" width="6" height="5" fill="#cfe2f4"/><rect x="-16" y="-21" width="15" height="2.8" rx="1.2" fill="#2f7a46"/><rect x="-4" y="-14" width="14" height="8" rx="3.6" fill="#d8343c"/><path d="M-1 -13h9" stroke="#f08a8a" stroke-width="1.2" stroke-linecap="round"/><path d="M4 -14v-5h-1.6l-1 -2.6h7.2l-1 2.6h-1.4v5z" fill="#e0b040"/><path d="M12 -5l5 4h-5z" fill="#e0b040"/><g fill="#24242c" stroke="#e0b040" stroke-width="1"><circle cx="-10" cy="-3" r="3.4"/><circle cx="-1" cy="-3" r="3.4"/><circle cx="8" cy="-3" r="3.4"/></g>'],
+  ['A gingerbread man!', '<path d="M-5 -19H5L12 -16Q14 -13.6 12 -11.6L5.6 -13V-9L10 -2Q10.4 0 8 0L2.4 -5H-2.4L-8 0Q-10.4 0 -10 -2L-5.6 -9V-13L-12 -11.6Q-14 -13.6 -12 -16Z" fill="#b5652e" stroke="#7a3f1a" stroke-width=".8"/><circle cx="0" cy="-24" r="6" fill="#b5652e" stroke="#7a3f1a" stroke-width=".8"/><path d="M-2.4 -21.6q2.4 2 4.8 0M9.4 -16.4l.8 1.8l1 -1.6M-9.4 -16.4l-.8 1.8l-1 -1.6M6.4 -3l1.4 1l1 -1.6M-6.4 -3l-1.4 1l-1 -1.6" stroke="#fbf6ea" stroke-width=".9" fill="none" stroke-linecap="round"/><circle cx="-2" cy="-25" r=".9" fill="#fbf6ea"/><circle cx="2" cy="-25" r=".9" fill="#fbf6ea"/><circle cx="0" cy="-15.6" r="1.2" fill="#d42a33"/><circle cx="0" cy="-11.6" r="1.2" fill="#2f9a4a"/>'],
+];
+const WRAPS = [['#c1272d', '#8e1620', '#f0c850'], ['#2f7a46', '#1f5a32', '#f4efe2'], ['#2f5fa8', '#1f3f78', '#f4efe2']];
+let present = null;      // the one coming down, or lying in the snow: { node, x, y, k, t0, from, to, landed, open }
+
+// A ribboned box (its foot at 0,0) hung from a striped parachute.
+function presentArt([c, dark, ribbon]) {
+  return `<g class="chute">
+      <path d="M-26 -52L-4 -23M-13 -55L-2 -23M13 -55L2 -23M26 -52L4 -23" stroke="#d8dce8" stroke-width=".8" fill="none"/>
+      <path d="M-28 -50C-28 -82 28 -82 28 -50Q21 -55 14 -50Q7 -55 0 -50Q-7 -55 -14 -50Q-21 -55 -28 -50Z" fill="#f6f1e6"/>
+      <path d="M-28 -50C-28 -68 -18 -73 -6 -74Q-14 -64 -14 -50Q-21 -55 -28 -50ZM0 -50Q-1 -64 0 -74Q9 -73 11 -66Q14 -59 14 -50Q7 -55 0 -50Z" fill="#c1272d"/>
+      <path d="M28 -50C28 -68 18 -73 6 -74Q18 -66 20 -53Q24 -53 28 -50Z" fill="#7a1a24" opacity=".18"/>
+      <path d="M-20 -62q6 -9 16 -10" stroke="#fff" stroke-width="1.6" fill="none" stroke-linecap="round" opacity=".5"/>
+    </g>
+    <ellipse class="shade" cx="1" cy="1" rx="17" ry="3.6" fill="#8e9ac0" opacity="0"/>
+    <g class="box"><rect x="-13" y="-18" width="26" height="18" rx="1" fill="${c}"/><rect x="5" y="-18" width="8" height="18" fill="${dark}" opacity=".45"/><rect x="-3" y="-18" width="6" height="18" fill="${ribbon}"/>
+      <path d="M-9 -12.6h2M-9 -6h2M8 -9h2M7 -3.4h2" stroke="${ribbon}" stroke-width="1.2" stroke-linecap="round" opacity=".7"/></g>
+    <g class="lid"><rect x="-14.6" y="-23" width="29.2" height="6" rx="1.2" fill="${c}"/><rect x="-14.6" y="-18.6" width="29.2" height="1.6" fill="${dark}" opacity=".6"/><rect x="-3" y="-23" width="6" height="6" fill="${ribbon}"/>
+      <path d="M0 -23C-5 -31 -12 -30 -10.6 -25.6C-9.6 -22.6 -4 -22.4 0 -23ZM0 -23C5 -31 12 -30 10.6 -25.6C9.6 -22.6 4 -22.4 0 -23Z" fill="${ribbon}" stroke="${dark}" stroke-width=".5"/><circle cx="0" cy="-23.4" r="2" fill="${ribbon}" stroke="${dark}" stroke-width=".5"/></g>`;
+}
+
+// Waves, and drops a present: far off and small at first, it comes down
+// towards you, into the near part of the yard. One at a time.
+export function giveAway() {
+  greet();
+  if (present || !flight.on) return;
+  const x = flight.x, y = pathY(x) - 4;
+  const node = g(S.world.play, { class: 'present' }, presentArt(pick(WRAPS)));
+  present = { node, x, y, k: 0.2, t0: time.t, from: { x, y }, to: landingFor(x), landed: 0, open: false };
+  hit(node, { label: 'A present from Santa: open it', size: 34, tap: openPresent });
+  placePresent(0, 0);
+}
+
+// Where it lands: near x, on the snow at the front of the yard, where it can
+// be seen: clear of the buttons, and with nothing standing in front of it.
+function landingFor(x) {
+  const s = yardCam.s, half = 24, high = 40, spots = [];
+  const covers = ['yardbar', 'findpill'].map(id => document.getElementById(id)?.getBoundingClientRect()).filter(b => b?.width);
+  const stand = [...(S.pines || []).map(p => ({ x: p.x, y: p.y, w: p.h * 0.28 })), ...(S.scenery || []).map(p => ({ x: p.x, y: p.y, w: p.crown ? 10 : p.w / 2 })), ...men.map(m => ({ x: m.x, y: m.y, w: 34 }))];
+  for (const y of [684, 668, 656]) {
+    for (let k = 0.08; k <= 0.92; k += 0.03) {
+      const at = { x: yardCam.x + yardCam.w * k, y }, p = yardCam.toScreen(at.x, y);
+      if (covers.some(b => p.x + half * s > b.left && p.x - half * s < b.right && p.y > b.top - 4 && p.y - high * s < b.bottom)) continue;
+      if (!stand.some(o => o.y > y && Math.abs(o.x - at.x) < o.w + half)) spots.push(at);
+    }
+    if (spots.length) return spots.reduce((a, b) => (Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a));
+  }
+  return { x: clamp(x, yardCam.x + yardCam.w * 0.2, yardCam.x + yardCam.w * 0.8), y: yardCam.y + yardCam.h - 150 / s };
+}
+
+function placePresent(sway, t) {
+  const p = present;
+  p.node.setAttribute('transform', `translate(${f1(p.x - offsetOf(S.world.play))} ${f1(p.y)}) rotate(${f1(sway)} 0 ${f1(-60 * p.k)}) scale(${p.k.toFixed(3)})`);
+}
+
+const FALL = 7;           // seconds
+function presentFalls(t) {
+  const p = present;
+  if (!p || p.open) return;
+  if (!p.landed) {
+    const q = Math.min(1, (t - p.t0) / FALL), sway = reducedMotion ? 0 : Math.sin((t - p.t0) * 2) * 9 * (1 - q * 0.6);
+    p.x = lerp(p.from.x, p.to.x, q) + sway * 1.6;
+    p.y = lerp(p.from.y, p.to.y, q ** 1.25);
+    p.k = lerp(0.2, 1.15, q);
+    placePresent(sway, t);
+    if (q < 1) return;
+    p.landed = t;
+    play('thud', p, { gain: 0.6 });
+    emit('puff', p.x, p.y, 16, { space: 'world', spread: 70, vy: -40 });
+    setAttr(p.node.querySelector('.shade'), 'opacity', '.6');
+    // The parachute settles beside it and is gone.
+    const chute = p.node.querySelector('.chute');
+    tween(0.9, u => { chute.setAttribute('transform', `translate(${f1(20 * u)} 0) scale(1 ${(1 - 0.9 * u).toFixed(3)})`); setAttr(chute, 'opacity', (1 - Math.max(0, u - 0.6) * 2.5).toFixed(2)); }, { done: () => chute.remove() });
+    toast('A present from Santa! Tap it to open it.', 3);
+  } else if (t - p.landed > 60) {           // nobody wanted it: the snow covers it
+    const n = p.node;
+    present = null;
+    tween(1.5, u => setAttr(n, 'opacity', (1 - u).toFixed(2)), { done: () => n.remove() });
+  } else if (!reducedMotion) {              // it gives a little hop now and then
+    const e = (t - p.landed) % 4, hop = e < 0.5 && t - p.landed > 3 ? Math.sin(e / 0.5 * Math.PI) : 0;
+    p.y = p.to.y - 6 * hop;
+    if (hop !== p.hop) { p.hop = hop; placePresent(0, t); }
+  }
+}
+
+// The present, for snowballs: is it at (x, y), and where is it now?
+export const presentSpot = () => (present && !present.open ? { x: present.x, y: present.y - 12 * present.k, base: 900 } : null);     // (drawn in front of everything)
+export function presentAt(x, y, slack = 0) {
+  const p = presentSpot();
+  return p && Math.abs(x - p.x) < 15 * present.k + slack && Math.abs(y - p.y) < 14 * present.k + slack ? 'present' : null;
+}
+
+// Off comes the lid, and up comes what is in it.
+export function openPresent() {
+  const p = present;
+  if (!p || p.open) return;
+  p.open = true;
+  const [words, art] = pick(GIFTS);
+  p.node.querySelector('.chute')?.remove();
+  const lid = p.node.querySelector('.lid'), toy = g(null, { class: 'gift' }, art);
+  p.node.insertBefore(toy, p.node.querySelector('.box'));      // it comes up out of the box
+  play('rip', p); play('pop', p, { delay: 0.15 }); play('tada', p, { gain: 0.6, delay: 0.25 });
+  emit('sparkle', p.x, p.y - 20, 26, { space: 'world', spread: 120, vy: -60 });
+  emit('confetti', p.x, p.y - 20, 30, { space: 'world', spread: 130, vy: -140 });
+  toast(`${words} Thank you, Santa!`, 3);
+  const y0 = p.y, y1 = p.to.y;
+  tween(1.1, q => {
+    lid.setAttribute('transform', `translate(${f1(30 * q)} ${f1(-Math.sin(Math.min(1, q * 1.2) * Math.PI) * 34 + 17 * q)}) rotate(${f1(150 * Math.min(1, q * 1.2))} 0 -20)`);
+    p.y = lerp(y0, y1, Math.min(1, q * 2));
+    placePresent(0, 0);
+    toy.setAttribute('transform', `translate(0 ${f1(-22 * (1 - (1 - q) ** 3))}) scale(${(0.7 + 0.5 * q).toFixed(3)})`);
+  });
+  tween(6, q => setAttr(p.node, 'opacity', (1 - Math.max(0, q - 0.8) * 5).toFixed(2)), { done: () => { p.node.remove(); if (present === p) present = null; } });
+}
+
+export const santaApi = { fly, flight, pathY, greet, giveAway, openPresent, presentSpot, get present() { return present; }, get flights() { return flights; }, get greets() { return greets; } };

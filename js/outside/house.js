@@ -12,12 +12,18 @@
 // It is drawn in a simple oblique view, like the barn and the church: the
 // front wall square on, the right-hand gable end going back up and to the
 // right. Seen only from the yard (no window looks out on it).
+//
+// Snowballs (snowballs.js) find out what they hit here (houseHit) and set it
+// off (hitHouse): snow slides off the roof, icicles snap off the porch, and
+// the dog or the cat looks out of a window that is hit.
 
-import { g, f1, makeRng, noise1, clamp, smoothPath, setAttr } from '../core/util.js';
+import { el, g, f1, rr, makeRng, noise1, clamp, lerp, smooth, smoothPath, setAttr } from '../core/util.js';
 import { S } from '../core/scene.js';
-import { onFrame, still, reducedMotion, every } from '../core/loop.js';
+import { onFrame, tween, after, still, reducedMotion, every } from '../core/loop.js';
 import { yardCam } from '../core/camera.js';
 import { hit } from '../core/input.js';
+import { play } from '../core/sound.js';
+import { emit } from '../core/fx.js';
 import { store } from '../core/store.js';
 import { level, SCHEMES, lightsPower } from '../room/lights.js';
 import { goInside } from './outside.js';
@@ -65,6 +71,8 @@ let house = null, front = null, door = null, lastKey = '';
 const DARK = '#120e2c';
 const darks = [];
 let dark = -1, treeGlow = null, lampGlow = null;
+let slides = null, falls = null;     // where the snow slides on the roof, and where it (and icicles) fall, in front of the porch
+let porchIce = null;                 // the porch's icicles: { node, y, pieces: [{ x, w, l, gone }] }
 
 export function init() {
   if (!S.world.house || !S.worldSvg) return;
@@ -85,6 +93,7 @@ export function init() {
   porchRoof();
   mainRoof();
   crossGable();
+  falls = g(house, { class: 'house-falls' });
   // In front of the house: the drift along the porch, the shrubs, the shovel.
   front = g(S.world.house, { class: 'house-yard yard-only' });
   aroundTheHouse();
@@ -277,9 +286,11 @@ function frontWindow(w) {
   if (w.side === 'left') {
     inside += `<ellipse cx="${kx}" cy="${sill - 2}" rx="5" ry="1.6" fill="#c89a3c"/><rect x="${kx - 2}" y="${sill - 20}" width="4" height="18" rx="1" fill="#f4ecd8"/>`;
   }
+  // Where the dog or the cat looks out (lookOut), cut off at the sill.
+  inside += `<clipPath id="peek-${w.side}"><rect x="${x0}" y="${top}" width="${wd}" height="${ht}"/></clipPath><g class="house-peek" clip-path="url(#peek-${w.side})"></g>`;
   // The dark over the whole room seen in it, then the tree's lights on top.
-  inside += `<rect class="house-dark" x="${x0}" y="${top}" width="${wd}" height="${ht}" fill="${DARK}" opacity="0"/>${lit}`;
-  add(`<g class="house-window">${inside}</g>`);
+  inside += `<rect class="house-dark" x="${x0}" y="${top}" width="${wd}" height="${ht}" fill="${DARK}" opacity="0"/><g class="house-shine" clip-path="url(#peek-${w.side})"></g>${lit}`;
+  w.node = add(`<g class="house-window">${inside}</g>`);
   if (w.side === 'left') {
     const glow = add(`<circle cx="${kx}" cy="${sill - 25}" r="16" fill="url(#w-lamp)" opacity=".8"/>`);
     const flame = add(`<path d="M${kx} ${sill - 29}q-2.4 4.5 0 7q2.4 -2.5 0 -7z" fill="#fff4c8"/>`);
@@ -360,10 +371,15 @@ function lantern(x, y) {
 }
 
 // --- the roof -----------------------------------------------------------------------------------------------------
+// Its front slope: the corners at the eave and the ridge, and the point u along the eave and t up the slope.
+const SLOPE = {
+  eL: P(XL - ROOF.over, ROOF.eave, ROOF.front), eR: P(XR + ROOF.over, ROOF.eave, ROOF.front),
+  rL: P(XL - ROOF.over, ROOF.ridge, 0.5), rR: P(XR + ROOF.over, ROOF.ridge, 0.5),
+};
+const onRoof = (u, t) => mix(mix(SLOPE.eL, SLOPE.eR, u), mix(SLOPE.rL, SLOPE.rR, u), t);
+
 function mainRoof() {
-  const o = ROOF.over, e = ROOF.eave, r = ROOF.ridge, f = ROOF.front;
-  const eL = P(XL - o, e, f), eR = P(XR + o, e, f), rL = P(XL - o, r, 0.5), rR = P(XR + o, r, 0.5);
-  const at = (u, t) => mix(mix(eL, eR, u), mix(rL, rR, u), t);   // u along the eave, t up the slope
+  const { eL, eR, rL, rR } = SLOPE, at = onRoof;
   // Cedar shakes, seen low down where the snow ends.
   let rows = '', joints = '';
   for (let t = 0.03; t < 0.2; t += 0.045) {
@@ -404,6 +420,7 @@ function mainRoof() {
     ${rakeBoard(eR, rR, [-1, -3])}
     <path d="${poly([eL, eR, [eR[0], eR[1] + 8], [eL[0], eL[1] + 8]])}" fill="#3e2a1e"/>
     <path d="${icicles(eL[0] + 6, eR[0] - 4, eL[1] + 8, 9)}" fill="#e8f0ff" opacity=".9"/>`);
+  slides = g(house, { class: 'roof-slides' });
   // Lights up the gable's front edge to the ridge.
   lights([[eR[0] - 4, eR[1] + 3], [rR[0] - 4, rR[1] + 5]], 15, 200);
 }
@@ -505,8 +522,17 @@ function porchRoof() {
     <path d="${poly([[R, w], [R + px, fr], [R + px, fr + fz], [R, w + fz]])}" fill="#2e2017"/>
     <rect x="${L + px}" y="${fr}" width="${R - L}" height="${fz}" fill="#4a3020"/>
     <path d="${lip}" fill="${SNOW}"/>
-    <path d="${icicles(L + px + 4, R + px - 4, fr + fz, 10)}" fill="#e8f0ff" opacity=".9"/>
+    <path class="porch-ice" d="${icicles(L + px + 4, R + px - 4, fr + fz, 10)}" fill="#e8f0ff" opacity=".9"/>
   </g>`);
+  // Each of its icicles by itself, so a stretch can be knocked off.
+  const ice = house.querySelector('.porch-ice');
+  porchIce = {
+    node: ice, y: fr + fz,
+    pieces: ice.getAttribute('d').split('Z').filter(Boolean).map(d => {
+      const [x0, y0, x, y, x1] = d.match(/-?[\d.]+/g).map(Number);
+      return { d: `${d}Z`, x, w: (x1 - x0) / 2, l: y - y0, gone: false };
+    }),
+  };
   lights([[L + px + 6, fr + fz], [R + px - 6, fr + fz]], 16, 100);
 }
 
@@ -637,6 +663,260 @@ function shoveledPath(layer) {
     <path d="${nearBank}" fill="${SNOW}"/>`);
 }
 
+// --- hit by a snowball ---------------------------------------------------------------------------------------------
+const inPoly = (x, y, pts) => pts.reduce((on, [ax, ay], i) => {
+  const [bx, by] = pts[(i + 1) % pts.length];
+  return (ay > y) !== (by > y) && x < (bx - ax) * (y - ay) / (by - ay) + ax ? !on : on;
+}, false);
+const GABLE_END = [P(XR, -34, 0), P(XR, -34, 1), P(XR, WALL_H, 1), P(XR, ROOF.ridge, 0.5), P(XR, WALL_H, 0)];
+const STACK = (() => {
+  const { d0, d1, s0, s1, w, sx0, sx1, sh, st, top } = CHIMNEY, at = (x, h, d) => P(XR + x, h, d);
+  return [
+    [at(0, -34, d0), at(w, -34, d0), at(w, -34, d1), at(w, sh, d1), at(sx1, st, s1), at(sx0, st, s0), at(0, sh, d0)],
+    [at(sx0, st, s0), at(sx1, st, s0), at(sx1, st, s1), at(sx1, top, s1), at(sx0, top, s1), at(sx0, top, s0)],
+  ];
+})();
+
+// What of the house is at a world point, front to back: { on, snowy } and
+// where, or null. `room`: how much wider than drawn its icicles count (fingers).
+export function houseHit(x, y, room = 0) {
+  if (!house || x < XL - 40 || x > XR + 170 || y < 190 || y > FOOT + 12) return null;
+  const ice = porchIce, half = Math.max(8, room);
+  if (Math.abs(y - ice.y - 5) < half && x > XL - 14 && x < XR + 2) return { on: 'icicles', snowy: true };
+  // The steps, and the porch down to its foot.
+  if (y > FLOOR) {
+    const down = y < FOOT && x > XL - 14 && x < XR + 2 || y < STEPS_FOOT && Math.abs(x - PC) < 78;
+    if (down) return { on: 'porch' };
+  }
+  const up = (PROOF.front + 4 - y) / (PROOF.front - 376);      // up the little gable over the steps
+  if (up >= 0 && Math.abs(x - PC) < 74 * (1 - up)) return { on: 'gable' };
+  if (y >= PROOF.wall && y <= PROOF.front + PROOF.fascia && x > XL - 16 && x < XR + 10) return { on: 'porch roof', snowy: true };
+  const t = (SLOPE.eL[1] - y) / (SLOPE.eL[1] - SLOPE.rL[1]), u = (x - lerp(SLOPE.eL[0], SLOPE.rL[0], t)) / (SLOPE.eR[0] - SLOPE.eL[0]);
+  if (t >= 0 && t <= 1.02 && u >= 0 && u <= 1) return { on: 'roof', snowy: true, u, t };
+  if (y > SLOPE.eL[1] && y < FLOOR && x > XL - 14 && x < XR + 12) {
+    const w = WINS.find(o => x > o.x0 - 9 && x < o.x1 + 9 && y > WIN.top - 9 && y < WIN.sill + 8);
+    if (w) return { on: 'window', side: w.side };
+    return { on: x > DOOR.x0 - 9 && x < DOOR.x1 + 9 && y > DOOR.top - 9 ? 'door' : 'wall' };
+  }
+  if (STACK.some(pts => inPoly(x, y, pts))) return { on: 'chimney' };
+  return inPoly(x, y, GABLE_END) ? { on: 'wall' } : null;
+}
+
+// What a snowball sets off there. Returns the name of the find it is ('roof', 'icicles', 'pets'), or null.
+export function hitHouse(part, pt) {
+  if (part.on === 'roof') return slideRoof(part.u, part.t) ? 'roof' : null;
+  if (part.on === 'icicles') return snapIcicles(pt.x) ? 'icicles' : null;
+  if (part.on === 'window') return lookOut(part.side) ? 'pets' : null;
+  if (part.on === 'door' || part.on === 'porch') play('knock', pt, { gain: 0.7 });
+  if (part.on === 'porch roof') { play('swoosh', pt, { gain: 0.4 }); emit('puff', pt.x, PROOF.front + 4, 18, { space: 'world', spread: 40, vy: 50, jitter: 20 }); }
+  return null;
+}
+
+// --- snow off the roof
+// A slab of the roof's snow round (u, t) cracks loose, slides down over the
+// eave and falls in lumps in front of the porch, where it lies in a heap for
+// a while. The bare shakes it leaves whiten over again.
+const EDGE = 0.13;           // t where the roof's snow ends
+const bare = [];             // the bare places now: { u0, u1 }
+export function slideRoof(u, t) {
+  const half = rr(0.1, 0.125), mid = clamp(u, 0.03 + half, 0.97 - half), u0 = mid - half, u1 = mid + half;
+  if (bare.some(b => b.u0 < u1 && b.u1 > u0) || bare.length > 2) return false;
+  const spot = { u0, u1 };
+  bare.push(spot);
+  const t1 = clamp(t + 0.22, 0.52, 0.92), n = 9;
+  // The slab's ragged outline, as [u, t] down its left side, and along its top.
+  const top = Array.from({ length: n + 1 }, (_, i) => [lerp(u0, u1, i / n), t1 - Math.abs(i / n - 0.5) ** 2 * 0.5 + rr(-0.018, 0.018)]);
+  const sides = k => Array.from({ length: 4 }, (_, i) => [(k < 0 ? u0 : u1) + rr(-0.007, 0.007), lerp(EDGE, top[k < 0 ? 0 : n][1], (i + 0.5) / 4)]);
+  const left = sides(-1), right = sides(1);
+  const low = Array.from({ length: n + 1 }, (_, i) => [lerp(u0, u1, i / n), EDGE + rr(-0.012, 0.012)]);
+  // The outline, slid s down the slope, no lower than the eave.
+  const outline = s => {
+    const at = ([a, b]) => onRoof(a, Math.max(-0.05, b - s));
+    return smoothPath([...left.map(at), ...top.map(at), ...right.slice().reverse().map(at), ...low.slice().reverse().map(at)], true);
+  };
+
+  // The shakes beneath: their rows, and the joints between, over the bare wood.
+  let rows = '', joints = '';
+  const tops = a => top[clamp(Math.round((a - u0) / (u1 - u0) * n), 0, n)][1];
+  for (let b = 0.12; b < t1; b += 0.045) {
+    const cells = [];
+    for (let a = u0 + 0.004; a < u1; a += rr(0.014, 0.022)) if (b < tops(a) - 0.012) cells.push(a);
+    if (cells.length < 2) continue;
+    rows += `M${xy(onRoof(cells[0], b))}L${xy(onRoof(cells[cells.length - 1], b))}`;
+    for (const a of cells) joints += `M${xy(onRoof(a, b))}L${xy(onRoof(a, Math.min(b + 0.04, tops(a) - 0.01)))}`;
+  }
+  const cut = smoothPath(top.map(([a, b]) => onRoof(a, b)));
+  const gap = g(slides, { class: 'bare' }, `<path d="${outline(0)}" fill="#4a3428"/>
+    <path d="${rows}" stroke="#2e2019" stroke-width="1.4"/><path d="${joints}" stroke="#2e2019" stroke-width=".8" opacity=".8"/>
+    <path d="${cut}" fill="none" stroke="#a9b6d6" stroke-width="4" stroke-linecap="round" transform="translate(0 1.6)"/><path d="${cut}" fill="none" stroke="#f6f8fe" stroke-width="2.4" stroke-linecap="round" transform="translate(0 -.6)"/>`);
+  const slab = g(slides, { class: 'slab' }, `<path fill="#9fadd0" transform="translate(1.6 3.6)"/><path fill="url(#cabin-roofsnow)" stroke="#f6f8fe" stroke-width="1.4"/><path fill="none" stroke="#b4c0de" stroke-width="1.6" stroke-linecap="round"/>`);
+  const [under, snow, cracks] = slab.children;
+  const lines = [0.3, 0.62].map((a, i) => [0, 1, 2, 3].map(k => [lerp(u0, u1, a + rr(-0.05, 0.05)), lerp(EDGE + 0.05, t1 - 0.12 * (i + 1), k / 3)]));
+  const draw = s => {
+    const d = outline(s);
+    under.setAttribute('d', d); snow.setAttribute('d', d);
+    cracks.setAttribute('d', lines.map(l => smoothPath(l.filter(([, b]) => b - s > -0.02).map(([a, b]) => onRoof(a, b - s)))).join(''));
+  };
+  draw(0);
+  const xAt = k => onRoof(lerp(u0, u1, k), 0)[0], eave = SLOPE.eL[1];
+  const far = t1 + 0.07;                    // slid this far, all of it has gone over
+  const lumps = [];
+  play('slide', { x: xAt(0.5), y: 330 });
+  let shed = 0;
+  tween(1.7, q => {
+    const s = far * Math.max(0, (q - 0.08) / 0.92) ** 2;
+    draw(s);
+    // Over the eave it breaks up and falls.
+    const over = clamp((s - EDGE) / (far - EDGE), 0, 1);
+    while (shed < over * 16) {
+      shed++;
+      lumps.push(lumpFalls(xAt(Math.random()), eave + 6));
+      emit('puff', xAt(Math.random()), eave + 8, 3, { space: 'world', spread: 40, vy: 60 });
+    }
+  }, { done: () => {
+    slab.remove();
+    heap(xAt(0.5), (u1 - u0) * 300);
+  } });
+  // The snow comes back over the shakes.
+  after(14, () => tween(9, q => setAttr(gap, 'opacity', (1 - q).toFixed(2)), { done: () => { gap.remove(); bare.splice(bare.indexOf(spot), 1); } }));
+  return true;
+}
+
+const footAt = x => (Math.abs(x - PC) < 86 ? STEPS_FOOT + 3 : FOOT + 5);      // the snow in front of the porch, or of its steps
+// A lump of snow falling from (x, y) to the ground in front of the porch.
+function lumpFalls(x, y) {
+  const r = rr(4, 9), foot = footAt(x) + rr(-2, 3), T = Math.sqrt(2 * (foot - y) / 900), dx = rr(-8, 4), turn = rr(-140, 140);
+  const node = g(falls, {}, `<path d="M${f1(-r)} 0C${f1(-r)} ${f1(-r)} ${f1(r * 0.8)} ${f1(-r * 1.1)} ${f1(r)} ${f1(-r * 0.1)}C${f1(r * 1.1)} ${f1(r * 0.8)} ${f1(-r * 0.7)} ${f1(r)} ${f1(-r)} 0Z" fill="#f4f7fe" stroke="#a9b6d6" stroke-width="1"/>`);
+  tween(T, q => node.setAttribute('transform', `translate(${f1(x + dx * q)} ${f1(lerp(y, foot, q * q))}) rotate(${f1(turn * q)})`), {
+    done: () => {
+      node.remove();
+      if (r > 6) play('thud', { x, y: foot }, { gain: 0.35 });
+      emit('puff', x + dx, foot, 6, { space: 'world', spread: 60, vy: -40 });
+    },
+  });
+}
+
+// The heap it makes, which sinks away in the end.
+function heap(x, w) {
+  const y = footAt(x) + 3, hw = w * 0.62, h = 15;
+  const pts = Array.from({ length: 9 }, (_, i) => { const k = i / 8 * 2 - 1; return [x + k * hw, y - h * (1 - k * k) * rr(0.75, 1.15)]; });
+  pts[0][1] = pts[8][1] = y;
+  const d = smoothPath(pts);
+  const node = g(falls, { class: 'heap' }, `<path d="${d}L${f1(x - hw)} ${y}Z" fill="#aab7d8" transform="translate(2 2.4)"/><path d="${d}Q${f1(x)} ${y + 5} ${f1(x - hw)} ${y}Z" fill="#eef3fd"/>
+    <path d="M${f1(x - hw * 0.5)} ${f1(y - h * 0.42)}q${f1(hw * 0.3)} -5 ${f1(hw * 0.6)} -1M${f1(x)} ${f1(y - 3)}q${f1(hw * 0.25)} -4 ${f1(hw * 0.5)} 0" stroke="#c3cde9" stroke-width="1.8" fill="none" stroke-linecap="round"/>`);
+  const place = k => node.setAttribute('transform', `translate(0 ${f1(y * (1 - k))}) scale(1 ${k.toFixed(3)})`);
+  tween(0.35, q => place(0.1 + 0.9 * q));
+  after(18, () => tween(6, q => { place(1 - 0.8 * q); setAttr(node, 'opacity', (1 - q * q).toFixed(2)); }, { done: () => node.remove() }));
+  while (falls.querySelectorAll('.heap').length > 3) falls.querySelector('.heap').remove();
+}
+
+// --- icicles off the porch
+// The stretch round x snaps off, drops and shatters in the snow, and slowly
+// grows back.
+const iceLine = () => porchIce.node.setAttribute('d', porchIce.pieces.filter(p => !p.gone).map(p => p.d).join(''));
+export function snapIcicles(x) {
+  const off = porchIce.pieces.filter(p => !p.gone && Math.abs(p.x - x) < 38);
+  if (off.length < 2) return false;
+  for (const p of off) p.gone = true;
+  iceLine();
+  const y = porchIce.y;
+  play('icicles', { x, y });
+  let shattered = 0;
+  for (const p of off) {
+    const late = Math.abs(p.x - x) / 38 * 0.16 + rr(0, 0.05), foot = footAt(p.x) + rr(-3, 2), T = Math.sqrt(2 * (foot - y) / 1100), turn = rr(-50, 50);
+    const node = el('path', { d: `M${f1(-p.w)} 0L0 ${f1(p.l)}L${f1(p.w)} 0Z`, fill: '#e8f0ff', stroke: '#a9c0ea', 'stroke-width': 0.5, transform: `translate(${p.x} ${y})` }, falls);
+    tween(late + T, q => {
+      const e = Math.max(0, q * (late + T) - late) / T;
+      node.setAttribute('transform', `translate(${f1(p.x)} ${f1(lerp(y, foot, e * e))}) rotate(${f1(turn * e)})`);
+    }, { done: () => {
+      node.remove();
+      emit('crumb', p.x, foot - 2, 4, { space: 'world', spread: 60, vy: -90, color: '#d6e6ff', scale: 0.8, floor: foot + 2 });
+      if (shattered++ % 3 === 0) play('glass', { x: p.x, y: foot }, { gain: 0.25 });
+    } });
+  }
+  // They grow back together, from nothing.
+  after(rr(11, 14), () => {
+    const node = el('path', { d: off.map(p => `M${f1(p.x - p.w)} 0L${f1(p.x)} ${f1(p.l)}L${f1(p.x + p.w)} 0Z`).join(''), fill: '#e8f0ff', opacity: 0.9 });
+    porchIce.node.after(node);
+    tween(8, q => node.setAttribute('transform', `translate(0 ${y}) scale(1 ${Math.max(0.02, q).toFixed(3)})`), { done: () => { node.remove(); for (const p of off) p.gone = false; iceLine(); } });
+  });
+  return true;
+}
+
+// --- who's there?
+// A thump on the glass: the dog looks out of the right-hand window and woofs,
+// the cat out of the left one and complains. (Each front on, its paws on the
+// sill at 0,0; the face well below the wreath, clear of the panes' bars.)
+const PEEKERS = {
+  right: {
+    x: -327, sound: 'woof',
+    shine: '<g fill="#ffdf9a"><circle cx="-6.2" cy="-45" r="2.1"/><circle cx="6.2" cy="-45" r="2.1"/></g><g fill="#2a1a12"><circle cx="-6.2" cy="-45" r="1"/><circle cx="6.2" cy="-45" r="1"/></g>',
+    art: `
+      <path d="M-15 8C-17 -16 -11 -26 0 -26C11 -26 17 -16 15 8Z" fill="#d9a35a"/><path d="M-6 8C-9 -8 -7 -20 0 -20C7 -20 9 -8 6 8Z" fill="#f0c888"/>
+      <path d="M-10.4 -24q10.4 7 20.8 0l.4 4q-10.8 7 -21.6 0z" fill="#c1272d"/><circle cx="0" cy="-16.4" r="2.2" fill="#e8c050" stroke="#a8842a" stroke-width=".5"/>
+      <g class="peek-head">
+        <ellipse cx="0" cy="-42" rx="14.6" ry="14" fill="#d9a35a"/><path d="M-13 -36q3 8 13 8t13 -8q-1 9 -13 9.6t-13 -9.6z" fill="#b5803e" opacity=".55"/>
+        <path d="M-9 -54C-18 -57 -22 -46 -20 -33C-18.6 -28 -14 -30 -13 -37Z" fill="#b5803e"/><path d="M9 -54C18 -57 22 -46 20 -33C18.6 -28 14 -30 13 -37Z" fill="#a8742f"/>
+        <path d="M-16.6 -50q-2 8 -.4 15M16.6 -50q2 8 .4 15" stroke="#8f6128" stroke-width=".8" fill="none" opacity=".7"/>
+        <path d="M-2.4 -55.6q2.4 -1 4.8 0l1.4 14h-7.6z" fill="#f0c888"/>
+        <path class="peek-mouth" d="M-4.4 -31.6q4.4 8.6 8.8 0z" fill="#7a2020" opacity="0"/><path class="peek-tongue" d="M-2.2 -30q-.4 7.4 2.2 7.6q2.6 -.2 2.2 -7.6z" fill="#e8788a"/>
+        <ellipse cx="-3.6" cy="-34" rx="5" ry="4.2" fill="#f0c888"/><ellipse cx="3.6" cy="-34" rx="5" ry="4.2" fill="#f0c888"/>
+        <ellipse cx="0" cy="-38" rx="3.2" ry="2.3" fill="#2a1a12"/><ellipse cx="-.9" cy="-38.7" rx="1" ry=".6" fill="#8a7a70"/><path d="M0 -36v3" stroke="#6a4420" stroke-width=".9"/>
+        <path d="M-5.4 -34h.01M-3.6 -32.6h.01M5.4 -34h.01M3.6 -32.6h.01" stroke="#9a7038" stroke-width="1" stroke-linecap="round"/>
+        <g class="peek-eyes"><circle cx="-6.2" cy="-45" r="2.3" fill="#2a1a12"/><circle cx="6.2" cy="-45" r="2.3" fill="#2a1a12"/><circle cx="-5.5" cy="-45.8" r=".8" fill="#fff"/><circle cx="6.9" cy="-45.8" r=".8" fill="#fff"/></g>
+        <path d="M-9 -49.4q2.6 -2 5 -.6M9 -49.4q-2.6 -2 -5 -.6" stroke="#a8742f" stroke-width="1.3" fill="none" stroke-linecap="round"/>
+      </g>
+      <g><ellipse cx="-9.6" cy="-1" rx="5.2" ry="4" fill="#f0c888"/><ellipse cx="9.6" cy="-1" rx="5.2" ry="4" fill="#f0c888"/><path d="M-11.4 .6v-2.6M-8 .6v-2.6M8 .6v-2.6M11.4 .6v-2.6" stroke="#b5803e" stroke-width=".9" stroke-linecap="round"/></g>`,
+  },
+  left: {
+    x: -572, sound: 'meow',
+    shine: '<g fill="#c9f58a"><ellipse cx="-5.6" cy="-42" rx="2.9" ry="2.7"/><ellipse cx="5.6" cy="-42" rx="2.9" ry="2.7"/></g><g fill="#16160e"><ellipse cx="-5.6" cy="-42" rx=".8" ry="2.4"/><ellipse cx="5.6" cy="-42" rx=".8" ry="2.4"/></g>',
+    art: `
+      <path d="M-11.4 8C-14 -10 -10.6 -22 -8.4 -34H8.4C10.6 -22 14 -10 11.4 8Z" fill="#9c8a74"/><path d="M-5 8C-7.4 -6 -7 -20 -5 -31H5C7 -20 7.4 -6 5 8Z" fill="#f4efe6"/><path d="M-8 -30q8 7 16 0l.4 5q-8.4 5 -16.8 0z" fill="#5e4e3e" opacity=".28"/>
+      <path d="M-11 -19l4.4 1M-11.6 -13l4.6 .8M-11.8 -7l4.6 .6M11 -19l-4.4 1M11.6 -13l-4.6 .8M11.8 -7l-4.6 .6" stroke="#5e4e3e" stroke-width="1.4" stroke-linecap="round"/>
+      <g class="peek-head">
+        <path d="M-12.4 -42L-12 -57L-3 -50.6ZM12.4 -42L12 -57L3 -50.6Z" fill="#9c8a74"/><path d="M-10.4 -47L-10.4 -53.4L-6 -49.6ZM10.4 -47L10.4 -53.4L6 -49.6Z" fill="#e8a8a8"/>
+        <ellipse cx="0" cy="-40" rx="13" ry="11.4" fill="#9c8a74"/>
+        <path d="M-3.6 -50.6l.8 5M0 -51.4v5.6M3.6 -50.6l-.8 5M-12.6 -41l4 .8M-12 -36.6l4 -.4M12.6 -41l-4 .8M12 -36.6l-4 -.4" stroke="#5e4e3e" stroke-width="1.4" stroke-linecap="round"/>
+        <path class="peek-mouth" d="M-2.8 -32.6q2.8 6 5.6 0z" fill="#9a3a4a" opacity="0"/>
+        <ellipse cx="-3" cy="-34.4" rx="4" ry="3.2" fill="#f4efe6"/><ellipse cx="3" cy="-34.4" rx="4" ry="3.2" fill="#f4efe6"/><path d="M-1.6 -37.4h3.2l-1.6 1.9z" fill="#d8707a"/><path d="M0 -35.6v1.6" stroke="#a8505a" stroke-width=".7"/>
+        <g class="peek-eyes"><ellipse cx="-5.6" cy="-42" rx="3" ry="2.8" fill="#9ac84a"/><ellipse cx="5.6" cy="-42" rx="3" ry="2.8" fill="#9ac84a"/><ellipse cx="-5.6" cy="-42" rx="1" ry="2.5" fill="#16160e"/><ellipse cx="5.6" cy="-42" rx="1" ry="2.5" fill="#16160e"/><circle cx="-4.8" cy="-43" r=".6" fill="#fff"/><circle cx="6.4" cy="-43" r=".6" fill="#fff"/></g>
+        <path d="M-6 -34.6l-10 -1.6M-6 -33.6l-9.6 1.4M6 -34.6l10 -1.6M6 -33.6l9.6 1.4" stroke="#fff" stroke-width=".5" opacity=".85"/>
+      </g>
+      <g><ellipse cx="-6.4" cy="-1" rx="4" ry="3.2" fill="#f4efe6"/><ellipse cx="6.4" cy="-1" rx="4" ry="3.2" fill="#f4efe6"/><path d="M-7.6 .6v-2M-5.2 .6v-2M5.2 .6v-2M7.6 .6v-2" stroke="#b8a890" stroke-width=".8" stroke-linecap="round"/></g>`,
+  },
+};
+const looking = {};          // who is at a window now, by side
+export function lookOut(side) {
+  if (looking[side]) return false;
+  const w = WINS.find(o => o.side === side), who = PEEKERS[side];
+  const node = g(w.node.querySelector('.house-peek'), { class: `peek ${side}` }, who.art);
+  // In the dark (the lamps off) there is little to see but their eyes, shining.
+  const shine = g(w.node.querySelector('.house-shine'), { opacity: 0 }, who.shine);
+  const head = node.querySelector('.peek-head'), mouth = node.querySelector('.peek-mouth'), eyes = node.querySelector('.peek-eyes');
+  looking[side] = node;
+  const at = { x: who.x, y: WIN.sill - 40 }, SECS = 3.6;
+  const says = [0.75, 1.15];
+  let said = 0;
+  tween(SECS, q => {
+    const e = q * SECS;
+    const up = reducedMotion ? 1 : e < 0.45 ? smooth(e / 0.45) : e > SECS - 0.4 ? smooth((SECS - e) / 0.4) : 1;
+    if (said < (side === 'right' ? 2 : 1) && e >= says[said]) { said++; play(who.sound, at, { gain: 0.8 }); }
+    // Open wide for each woof (one long meow), then a tilt of the head and a blink.
+    const open = side === 'right' ? says.some(s => e > s && e < s + 0.2) : e > says[0] && e < says[0] + 0.6;
+    const tilt = e > 1.7 && e < 2.9 ? Math.sin((e - 1.7) / 1.2 * Math.PI) * (side === 'right' ? 11 : -8) : 0;
+    const body = `translate(${who.x} ${f1(WIN.sill - 2 + (1 - up) * 64)})`, look = `translate(0 ${open ? -1.6 : 0}) rotate(${f1(tilt)} 0 -28)`;
+    const blink = (e > 2.2 && e < 2.34) || (e > 0.5 && e < 0.62);
+    setAttr(node, 'transform', body);
+    setAttr(head, 'transform', look);
+    setAttr(shine, 'transform', `${body} ${look}`);
+    setAttr(shine, 'opacity', blink ? 0 : clamp(dark / 0.72, 0, 1).toFixed(2));
+    setAttr(mouth, 'opacity', open ? 1 : 0);
+    setAttr(eyes, 'transform', blink ? `translate(0 ${side === 'right' ? -45 : -42}) scale(1 .12) translate(0 ${side === 'right' ? 45 : 42})` : '');
+  }, { done: () => { node.remove(); shine.remove(); delete looking[side]; } });
+  return true;
+}
+
 // --- life: lights, lanterns, the candle -------------------------------------------------------------------------------
 const flick = noise1(77);
 function update(t, dt) {
@@ -677,7 +957,9 @@ function update(t, dt) {
 }
 
 export const houseApi = {
-  bulbs, flames, DOOR,
+  bulbs, flames, DOOR, WINS, WIN, PC,
+  houseHit, slideRoof, snapIcicles, lookOut, onRoof,
+  get bare() { return bare.length; }, get looking() { return Object.keys(looking); }, get iceGone() { return porchIce.pieces.filter(p => p.gone).length; },
   get door() { return door; },
   glow: () => flames.map(f => Number(f.glow.getAttribute('opacity'))),
   dark: () => dark,

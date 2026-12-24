@@ -17,7 +17,7 @@ import { store, save } from '../core/store.js';
 import { toast, openCloseup, closeCloseup, setBackAction, button } from '../core/ui.js';
 import { ICON } from '../core/icons.js';
 import { yardAction, goInside } from './outside.js';
-import { throwAt as toss, setLandHook, stopThrowing } from './play.js';
+import { throwAt as toss, setLandHook, stopThrowing } from './snowballs.js';
 
 export const BALLS = 10;
 const FIELD = { x0: -1840, x1: -1120, cx: -1480 };
@@ -235,7 +235,7 @@ export function throwAt(pt) {
   return true;
 }
 
-// Each snowball's landing: a target hit, or a miss (play.js splats it).
+// Each snowball's landing: a target hit, or a miss (snowballs.js sees to it).
 function landed(pt) {
   if (!game) return false;
   game.landed++;

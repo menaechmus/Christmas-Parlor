@@ -5,7 +5,7 @@
 import { S, DOOR } from '../core/scene.js';
 import { roomCam, yardCam } from '../core/camera.js';
 import { tween, after } from '../core/loop.js';
-import { hit, interceptTaps } from '../core/input.js';
+import { hit } from '../core/input.js';
 import { play } from '../core/sound.js';
 import { setBackAction, showBack, closeCloseup, toast } from '../core/ui.js';
 import { wallPoint } from '../core/pano.js';
@@ -19,6 +19,9 @@ const actions = {};
 export function yardAction(name, fn) { actions[name] = fn; }
 // Does what a yard button does (the pond's ice goes skating too).
 export const doYardAction = name => actions[name]?.();
+// fn() as you leave the yard: what is going on out there stops.
+const leaving = [];
+export function onLeave(fn) { leaving.push(fn); }
 
 export function init() {
   hit(S.doorPanel, { label: 'Front door: step outside', size: 60, tap: goOutside });
@@ -82,9 +85,7 @@ export function goOutside() {
 export function goInside() {
   if (busy || S.mode !== 'outside') return;
   busy = true;
-  interceptTaps(null);
-  document.body.classList.remove('throwing');
-  document.querySelector('#yardbar [data-act="throw"]')?.setAttribute('aria-pressed', 'false');
+  for (const fn of leaving) fn();
   $('fade').classList.add('on');
   after(0.4, () => {
     S.mode = 'room';

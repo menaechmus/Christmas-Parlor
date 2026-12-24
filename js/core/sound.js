@@ -338,6 +338,24 @@ const EFFECTS = {
   thud(c, o, at) {
     burst(c, o, at, { length: 0.14, pitch: 500, sweep: 0.5, gain: 0.22, type: 'lowpass' });
   },
+  // A snowball into the creek: a plop, the splash, and drops falling back.
+  splash(c, o, at) {
+    tone(c, o, at, { length: 0.12, pitch: 210, glide: 2.4, gain: 0.12, attack: 0.004 });
+    burst(c, o, at, { length: 0.45, pitch: 1500, sweep: 0.45, gain: 0.16, q: 0.7, attack: 0.012 });
+    for (let i = 0; i < 6; i++) tone(c, o, at + 0.2 + i * 0.07 + Math.random() * 0.05, { length: 0.05, pitch: 700 + Math.random() * 900, glide: 1.7, gain: 0.028 });
+  },
+  // Snow sliding off a roof: a crack as it lets go, a soft rush that deepens, and a flump.
+  slide(c, o, at) {
+    burst(c, o, at, { length: 0.05, pitch: 1300, sweep: 0.6, gain: 0.12, q: 1 });
+    burst(c, o, at + 0.05, { length: 1.7, pitch: 420, sweep: 2.2, gain: 0.15, q: 0.6, attack: 0.9 });
+    burst(c, o, at + 0.2, { length: 1.5, pitch: 160, sweep: 0.7, gain: 0.16, type: 'lowpass', attack: 0.7 });
+    burst(c, o, at + 1.85, { length: 0.5, pitch: 260, sweep: 0.35, gain: 0.3, type: 'lowpass', attack: 0.01 });
+  },
+  // Icicles snapping off: little cold bells, tumbling down.
+  icicles(c, o, at) {
+    burst(c, o, at, { length: 0.03, pitch: 3200, gain: 0.12, q: 1.5 });
+    for (let i = 0; i < 7; i++) bell(c, o, at + 0.02 + i * 0.05 + Math.random() * 0.03, 3100 - i * 190 + Math.random() * 400, { length: 0.35, gain: 0.03, bright: 0.5 });
+  },
   throw(c, o, at) {
     burst(c, o, at, { length: 0.2, pitch: 800, sweep: 2, gain: 0.05, q: 1.5 });
   },

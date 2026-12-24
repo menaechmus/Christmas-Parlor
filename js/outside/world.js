@@ -64,6 +64,9 @@ export function hillY(x) {
   return 395 + 165 * (0.5 - 0.5 * Math.cos(Math.PI * p));
 }
 
+// The far edge of the yard's snow at x: the near bank of the creek, or the hill's top.
+export const yardTop = x => x > HILL.x0 - 40 && x < HILL.x1 + 40 ? hillY(x) : 540 + wave(x, 5) * 8 + wave(x, 15) * 3;
+
 const flames = [];   // lamps that flicker: { glow, pool, reflection, base, seed, gas }
 const clouds = [];
 // The clouds that come with the snow: { nodes: [it, twin −PERIOD, twin +PERIOD], x, y, speed, w, need }.
@@ -659,7 +662,7 @@ function drawBridge(layer) {
 function drawYard(layer) {
   // The near bank and yard, rolling down towards the house.
   const pts = [];
-  for (let x = X0; x <= X1; x += 40) pts.push([x, x > HILL.x0 - 40 && x < HILL.x1 + 40 ? hillY(x) : 540 + wave(x, 5) * 8 + wave(x, 15) * 3]);
+  for (let x = X0; x <= X1; x += 40) pts.push([x, yardTop(x)]);
   el('path', { d: smoothPath(pts) + `L${X1} 1200L${X0} 1200Z`, fill: 'url(#w-snow)' }, layer);
   el('path', { d: smoothPath(pts), fill: 'none', stroke: '#f4f7fe', 'stroke-width': 4, opacity: 0.9 }, layer);
   // Drifts and soft shadows.
@@ -705,11 +708,17 @@ function drawYard(layer) {
 // red barn with a lantern, and a woodshed with its woodpile, pines and a
 // split-rail fence. Each is drawn at its copies, so it is the same whichever
 // way round the wrapped world sits.
+const BARN = { x: -1960, y: 600 }, SHED = { x: -1040, y: 605 };
+// The pines beside them: [dx, dy, height, tiers].
+const BARN_PINES = [[-92, 14, 132, 5], [86, 6, 104, 4]], SHED_PINES = [[-104, 8, 138, 5], [100, 14, 112, 4]];
+export const FIELD_PINES = [[BARN, BARN_PINES], [SHED, SHED_PINES]].flatMap(([o, list]) => list.map(([dx, dy, h]) => ({ x: o.x + dx, y: o.y + dy, h })));
+const fieldPines = (list, x, y) => list.map(([dx, dy, h, tiers]) => pine(x + dx, y + dy, h, { body: '#1f3a3c', shade: '#162a2c', snow: '#eef3fd', tiers })).join('');
+
 function drawBackfields(layer) {
   // Bare trees behind the barn and the woodshed (scenery.js).
   S.world.fieldsBack = g(layer, { id: 'W-fields-back' });
-  for (const x of copies(-1960)) barn(layer, x, 600);
-  for (const x of copies(-1040)) woodshed(layer, x, 605);
+  for (const x of copies(BARN.x)) barn(layer, x, BARN.y);
+  for (const x of copies(SHED.x)) woodshed(layer, x, SHED.y);
   let rails = '', posts = '';
   for (const x0 of copies(-2140)) {
     for (let i = 0; i <= 18; i++) {
@@ -728,8 +737,7 @@ function barn(layer, x, y) {
   let boards = '';
   for (let bx = x - 38; bx < x + 42; bx += 6) boards += `M${bx} ${y - 50}V${y}`;
   layer.insertAdjacentHTML('beforeend', `
-    ${pine(x - 92, y + 14, 132, { body: '#1f3a3c', shade: '#162a2c', snow: '#eef3fd', tiers: 5 })}
-    ${pine(x + 86, y + 6, 104, { body: '#1f3a3c', shade: '#162a2c', snow: '#eef3fd', tiers: 4 })}
+    ${fieldPines(BARN_PINES, x, y)}
     <ellipse cx="${x}" cy="${y + 4}" rx="64" ry="8" fill="#8e9ac0" opacity=".45"/>
     <path d="M${x + 42} ${y}V${y - 52}l14 -6V${y - 4}z" fill="#5e1f1b"/>
     <path d="M${x} ${y - 94}l14 -5L${x + 52} ${y - 82}l12 -6L${x + 60} ${y - 58}l-14 6L${x + 46} ${y - 70}z" fill="#d7dff2"/>
@@ -761,8 +769,7 @@ function woodshed(layer, x, y) {
     }
   }
   layer.insertAdjacentHTML('beforeend', `
-    ${pine(x - 104, y + 8, 138, { body: '#1f3a3c', shade: '#162a2c', snow: '#eef3fd', tiers: 5 })}
-    ${pine(x + 100, y + 14, 112, { body: '#1f3a3c', shade: '#162a2c', snow: '#eef3fd', tiers: 4 })}
+    ${fieldPines(SHED_PINES, x, y)}
     <ellipse cx="${x}" cy="${y + 4}" rx="58" ry="7" fill="#8e9ac0" opacity=".45"/>
     <rect x="${x - 38}" y="${y - 46}" width="76" height="46" fill="#6a4a34"/>
     <path d="${planks}" stroke="#4a3222" stroke-width=".8"/>

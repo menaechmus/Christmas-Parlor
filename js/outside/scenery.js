@@ -274,6 +274,7 @@ const laneBot = x => {
   return laneTop(x) + 16 * k;
 };
 const WALL = { x0: 2262, x1: 3120, h: 15 };
+const HEDGES = [[2392, 2548, 8, 18, 52], [2716, 2900, 8, 19, 53], [2960, 3060, 7, 17, 54]];   // [x0, x1, foot below the lane's near edge, height, seed]
 const INLET = 2662;
 
 function lanePath(x0, x1) {
@@ -393,10 +394,13 @@ function drawLane(layer) {
     lane.innerHTML = stoneWall(WALL.x0, WALL.x1, laneTop, WALL.h, 51) +
       // Hedges along the near side of the lane, with a gap where the inlet
       // comes through and another by the willow.
-      hedge(2392, 2548, x => laneBot(x) + 8, 18, 52) +
-      hedge(2716, 2900, x => laneBot(x) + 8, 19, 53) +
-      hedge(2960, 3060, x => laneBot(x) + 7, 17, 54);
-    S.scenery.push({ name: 'stone wall and hedges', x: (WALL.x0 + WALL.x1) / 2, y: laneTop(2600), w: WALL.x1 - WALL.x0, h: WALL.h + 4, node: lane, shake: false });
+      HEDGES.map(([x0, x1, dy, h, s]) => hedge(x0, x1, x => laneBot(x) + dy, h, s)).join('');
+    S.scenery.push({
+      name: 'stone wall and hedges', x: (WALL.x0 + WALL.x1) / 2, y: laneTop(2600), w: WALL.x1 - WALL.x0, h: WALL.h + 4, node: lane, shake: false,
+      // The wall along the lane's far side, and the hedges along the near one: is there any of them at (x, y)?
+      at: (x, y) => (x > WALL.x0 && x < WALL.x1 && y < laneTop(x) + 2 && y > laneTop(x) - WALL.h - 3) ||
+        HEDGES.some(([x0, x1, dy, h]) => x > x0 && x < x1 && y < laneBot(x) + dy && y > laneBot(x) + dy - h),
+    });
   }
 }
 
@@ -458,12 +462,12 @@ function place(name, x, y, make, put, shake = true) {
     put(node, y);
     if (cx === x) {
       main = node;
-      S.scenery.push({ name, x, y, w: it.w, h: it.h, node, shake });
+      S.scenery.push({ name, x, y, w: it.w, h: it.h, node, shake, crown: it.crown });
     }
   }
   return main;
 }
-const tree = (kind, h) => (x, s) => ({ ...bareTree(x, 0, h, kind, s), h });
+const tree = (kind, h) => (x, s) => ({ ...bareTree(x, 0, h, kind, s), h, crown: true });
 const shrub = (kind, w) => (x, s) => bush(x, 0, w, kind, s);
 // The markup is drawn with its foot at y 0; `at` moves it to its place.
 const at = (put) => (node, y) => { node.setAttribute('transform', `translate(0 ${f1(y)})`); put(node, y); };

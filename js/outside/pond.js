@@ -216,6 +216,12 @@ export function fall(k) {
   return true;
 }
 
+// Hit by a snowball: down they go, at once or as they land from a jump. False if they are down already.
+export function knockDown(k) {
+  if (k.state === 'jump') { k.trip = true; return true; }
+  return fall(k);
+}
+
 // --- life ---------------------------------------------------------------------------------------
 function visible() {
   if (S.scene) return false;
@@ -243,7 +249,10 @@ function step(k, t, dt, seen) {
     else if (k.nextFall <= 0) { k.nextFall = rr(35, 70); fall(k); }
   }
   const e = t - k.t0;
-  if (k.state === 'jump' && e > 1.3) k.state = 'skate';
+  if (k.state === 'jump' && e > 1.3) {
+    k.state = 'skate';
+    if (k.trip) { k.trip = false; fall(k); }
+  }
   if (k.state === 'fall') {
     k.go = e < 0.8 ? 1 : e < 1.2 ? Math.max(0, 1 - (e - 0.8) / 0.4) * 0.6 : e < 3.3 ? 0 : Math.min(1, (e - 3.3) / 1.4);
     if (e > 4.7) { k.state = 'skate'; k.go = 1; }
