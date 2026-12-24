@@ -44,7 +44,7 @@ initDecor();
 // leaves the rest of the room working.
 const TOYS = ['./room/tree.js', './room/presents.js', './room/fireplace.js', './room/stockings.js', './room/musicbox.js', './room/nutcrackers.js', './room/clocks.js', './room/train.js', './room/bookcase.js', './room/globe.js', './room/table.js', './room/dog.js', './room/cat.js',
   './room/gingerbread.js', './room/critters.js', './outside/outside.js', './outside/snowman.js', './outside/play.js', './room/teddies.js',
-  './outside/town.js', './outside/santa.js', './outside/postclock.js', './room/painting.js', './outside/pond.js', './outside/scenery.js', './outside/house.js', './outside/gallery.js', './outside/skate.js', './outside/sled.js', './room/calendar.js', './room/piano.js', './room/recital.js'];
+  './outside/town.js', './outside/santa.js', './outside/postclock.js', './room/painting.js', './outside/pond.js', './outside/scenery.js', './outside/house.js', './outside/gallery.js', './outside/skate.js', './outside/sled.js', './room/calendar.js', './room/piano.js', './room/recital.js', './room/feast.js'];
 
 // Each SVG is drawn once over a margin wider than the screen and kept on the
 // graphics card; turning just slides it (a CSS transform), so nothing is
@@ -307,6 +307,30 @@ window.__xmas = {
       if (p.get('song') != null) { r.play(); step(Number(p.get('st') || 3)); }
       if (p.get('card') === 'songs') r.els().songs.click();
       if (p.get('card') === 'info') r.els().info.click();
+    },
+    // The buffet close up.
+    async buffet() {
+      const m = await import('./room/table.js');
+      const { openCloseup } = await import('./core/ui.js');
+      openCloseup(m.tableApi.closeup);
+      step(1);
+    },
+    // The Christmas table (&dish= one in front, &tab=history|ingredients|method|cook, &page=, &bites= helpings
+    // taken; &step= a cooking step, from 0, and &p= how far through it; &card=passport|game|full; &stamps= pages stamped).
+    async feast(p) {
+      const k = (await import('./room/feast.js')).feastApi;
+      const d = (await import('./room/dishes.js')).DISHES;
+      for (let i = 0; i < Number(p.get('stamps') || 0); i++) store.passport[d[i].id] = i % 3 ? 1 : 3;
+      k.open(p.get('dish') || undefined);
+      for (let i = 0; i < 8; i++) { step(0.1); await new Promise(res => setTimeout(res, 20)); }
+      if (p.get('tab')) k.tab(p.get('tab'));
+      for (let i = 0; i < Number(p.get('page') || 0); i++) k.turnPage(1);
+      for (let i = 0; i < Number(p.get('bites') || 0); i++) { k.taste(); step(0.15); }
+      if (p.get('step')) { for (let i = 0; i < Number(p.get('step')); i++) { k.cookStep(); step(2.4); } if (p.get('p')) { k.cookStep(); step(1.6 * Number(p.get('p'))); } }
+      if (p.get('card') === 'passport') k.showPassport();
+      if (p.get('card') === 'full') k.showFull();
+      if (p.get('card') === 'game') { k.startGame(); if (p.get('answer')) k.answer(p.get('answer') === 'right' ? k.game.order[0].id : k.game.options.find(o => o !== k.game.order[0]).id); }
+      step(Number(p.get('st') || 0.5));
     },
     async book(p) {
       const r = await import('./reader.js');

@@ -166,6 +166,9 @@ function bellsFrom(c, out, at, { length, gain = BELLS.gain, swell = false }) {
 // The skate blade's push (skate.js sets how loud each one is): its length (s), pitch (Hz) and level.
 const BLADE = { length: 0.2, pitch: 4200, gain: 0.05 };
 
+// The kitchen at the Christmas table (feast.js): how loud each one is, and the oven timer's note (Hz).
+const KITCHEN = { stir: 0.09, knock: 0.05, sizzle: 0.035, spit: 0.05, ding: 0.07, note: 2093 };
+
 const EFFECTS = {
   // The fire: one crackle, a log settling, a flare when wood goes on.
   crackle(c, o, at) {
@@ -278,6 +281,23 @@ const EFFECTS = {
   },
   wobble(c, o, at) {
     tone(c, o, at, { length: 0.5, pitch: 140, gain: 0.12, vibrato: [9, 0.12] });
+  },
+  // A wooden spoon going round a bowl: soft scrapes, and a tap on the side now and then.
+  stir(c, o, at) {
+    for (let i = 0; i < 6; i++) {
+      const t = at + i * 0.21 + Math.random() * 0.02;
+      burst(c, o, t, { length: 0.19, pitch: 620 + (i % 2) * 260, sweep: i % 2 ? 0.75 : 1.35, gain: KITCHEN.stir * (0.75 + Math.random() * 0.25), q: 1.3, attack: 0.07 });
+      if (i % 2) tone(c, o, t + 0.1, { length: 0.05, pitch: 410 + Math.random() * 60, glide: 0.8, gain: KITCHEN.knock, wave: 'triangle' });
+    }
+  },
+  // Something in a hot pan: a hiss that settles, with little spits of fat.
+  sizzle(c, o, at) {
+    burst(c, o, at, { length: 1.5, pitch: 5200, sweep: 0.8, gain: KITCHEN.sizzle, q: 0.6, type: 'highpass', attack: 0.05 });
+    for (let i = 0; i < 9; i++) burst(c, o, at + 0.05 + Math.random() * 1.2, { length: 0.02 + Math.random() * 0.02, pitch: 2600 + Math.random() * 3200, gain: KITCHEN.spit, q: 2.5 });
+  },
+  // The oven timer.
+  ding(c, o, at) {
+    bell(c, o, at, KITCHEN.note, { length: 1.1, gain: KITCHEN.ding });
   },
   whoomp(c, o, at) {
     burst(c, o, at, { length: 0.6, pitch: 200, sweep: 5, gain: 0.2, type: 'lowpass', attack: 0.05 });

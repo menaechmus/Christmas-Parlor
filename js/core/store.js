@@ -25,6 +25,8 @@ const DEFAULTS = {
   sledBest: { easy: 0, hard: 0 },   // the best time down each sledding run (seconds; 0: none yet)
   sledCourse: 'easy',          // the run last chosen: easy | hard
   sledRider: 'sled',           // the rider last chosen: sled | toboggan
+  passport: {},                // the Christmas table's dishes: id -> 1 tasted, 2 cooked, 3 both
+  feastBest: 0,                // the best score at Guess the country (out of 8)
   timeOffset: 0,               // minutes the game's clock is set off the real time (the bridge clock)
   weather: 'cycle',            // cycle (clouds and snow come and go) | snow (always snowing) | clear
 };
@@ -81,6 +83,12 @@ function clean(raw) {
   if (isObj(raw.sledBest)) for (const k of ['easy', 'hard']) out.sledBest[k] = Math.round(num(raw.sledBest[k], 0, 0, 999) * 100) / 100;
   out.sledCourse = oneOf(raw.sledCourse, ['easy', 'hard'], d.sledCourse);
   out.sledRider = oneOf(raw.sledRider, ['sled', 'toboggan'], d.sledRider);
+  out.feastBest = Math.round(num(raw.feastBest, 0, 0, 8));
+  if (isObj(raw.passport)) {
+    for (const [id, bits] of Object.entries(raw.passport).slice(0, 40)) {
+      if (/^[a-z]{1,20}$/.test(id) && [1, 2, 3].includes(bits)) out.passport[id] = bits;
+    }
+  }
   out.timeOffset = Math.round(num(raw.timeOffset, 0, -1440, 1440));
   out.weather = oneOf(raw.weather, ['cycle', 'snow', 'clear'], d.weather);
   if (isObj(raw.books)) {

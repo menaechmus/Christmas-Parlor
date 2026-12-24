@@ -1148,6 +1148,459 @@ body.recital #ui { visibility: hidden; }
 .rc-fade { position: absolute; inset: 0; background: #05060f; opacity: 0; pointer-events: none; transition: opacity 0.3s; z-index: 5; }
 .rc-fade.on { opacity: 1; }
 
+/* --- the Christmas table (feast.js): a scene of its own ---------------------------- */
+body.feasting #stage { display: none; }
+body.feasting #ui { visibility: hidden; }
+#feast {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  overflow: hidden;
+  /* The parlor's striped paper behind the table, as at the piano. */
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(255, 226, 160, 0.35), rgba(0, 0, 0, 0) 60%),
+    repeating-linear-gradient(90deg, #b3c2a1 0 13px, #c9d4b9 13px 16px, #efe5cb 16px 30px, #d6c28c 30px 31px, #efe5cb 31px 43px, #c9d4b9 43px 45px, #efe5cb 45px 48px),
+    #efe5cb;
+  user-select: none;
+  -webkit-user-select: none;
+  color: var(--ink);
+}
+#feast[hidden], #feast [hidden] { display: none !important; }
+#feast::before { content: ''; position: absolute; inset: 0; background: rgba(40, 22, 10, 0.32); pointer-events: none; }
+#feast button { font-family: system-ui, sans-serif; cursor: pointer; }
+#feast button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.ft-room, .ft-live { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+.ft-dark { position: absolute; inset: 0; background: #05060f; opacity: 0; pointer-events: none; transition: opacity 0.6s; }
+.ft-dark.on { opacity: 0.55; }
+
+.ft-top {
+  position: absolute;
+  top: var(--top);
+  left: calc(10px + env(safe-area-inset-left));
+  right: calc(10px + env(safe-area-inset-right));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  z-index: 2;
+}
+.ft-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  justify-content: center;
+  padding: 4px 16px;
+  border-radius: 22px;
+  background: var(--panel);
+  border: 1px solid var(--panel-edge);
+}
+.ft-title { font: 600 1.05rem/1.2 Georgia, serif; color: var(--gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ft-sub { font-size: 0.74rem; color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#feast .round, #feast .pill {
+  flex: none;
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--panel-edge);
+  background: var(--panel);
+  color: var(--ink);
+  border-radius: 999px;
+  font: 600 0.92rem system-ui, sans-serif;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+#feast .round { width: 44px; padding: 10px; }
+#feast .pill { padding: 0 14px 0 8px; }
+#feast .round svg { width: 22px; height: 22px; display: block; }
+#feast .pill .ico svg { width: 26px; height: 26px; display: block; }
+#feast .round:hover, #feast .pill:hover { border-color: var(--gold); }
+#feast:not(.dishing) .ft-back { display: none; }
+
+/* The dishes, each with its name on a folded card. */
+.ft-dish {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: none;
+  color: #3a2212;
+}
+.ft-art { width: 100%; flex: none; aspect-ratio: 120 / 92; display: block; overflow: visible; transition: transform 0.2s; }
+.ft-dish:hover .ft-art, .ft-dish:focus-visible .ft-art { transform: translateY(-4px) scale(1.03); }
+.ft-tent {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  max-width: calc(100% - 8px);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: -3px;
+  padding: 2px 9px 2px 7px;
+  border-radius: 3px;
+  background: linear-gradient(#fffdf4 0 12%, #f6ebcf 13% 100%);
+  border: 1px solid #c9a65e;
+  box-shadow: 0 3px 5px rgba(20, 4, 4, 0.45);
+  font: 600 0.84rem/1.1 Georgia, serif;
+  text-align: left;
+}
+.ft-tent .nm { min-width: 0; }
+.ft-flag { width: 24px; height: 16px; flex: none; display: block; border-radius: 1.5px; }
+.ft-tent .mk { position: absolute; right: -8px; top: -9px; }
+.ft-tent .mk svg { width: 21px; height: 21px; display: block; filter: drop-shadow(0 1px 1px rgba(20, 4, 4, 0.5)); }
+.ft-dish:hover .ft-tent { border-color: #8a5a1a; }
+#feast.dishing .ft-table, #feast.gaming .ft-table, #feast.gaming .ft-dishview, #feast.gaming .st { visibility: hidden; }
+#feast.dishing .bits { display: none; }
+/* Small screens: the flag sits on the card's corner, and the name gets its whole width. */
+.tiny .ft-tent { max-width: 100%; padding: 1px 4px; font-size: 0.68rem; text-align: center; }
+.tiny .ft-tent .ft-flag { position: absolute; left: -3px; top: -8px; width: 18px; height: 12px; box-shadow: 0 1px 2px rgba(20, 4, 4, 0.5); }
+@media (max-width: 1000px) { .ft-tent { font-size: 0.74rem; padding: 1px 6px 1px 5px; gap: 5px; } .ft-tent .ft-flag { width: 21px; height: 14px; } }
+@media (max-width: 640px), (max-height: 480px) { .ft-tent { font-size: 0.7rem; } .ft-tent .mk svg { width: 18px; height: 18px; } }
+
+/* One dish in front, beside its recipe card. */
+.ft-side { position: absolute; display: flex; flex-direction: column; align-items: center; }
+.ft-big { position: relative; flex: none; padding: 0; border: 0; background: none; border-radius: 24px; }
+.ft-pic, .ft-fx { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block; overflow: visible; pointer-events: none; }
+.ft-nav { flex: none; display: flex; align-items: center; justify-content: center; gap: 6px; max-width: 100%; height: 52px; }
+.ft-names {
+  min-width: 0;
+  padding: 4px 16px 5px;
+  border-radius: 4px;
+  background: linear-gradient(#fffdf4 0 12%, #f6ebcf 13% 100%);
+  border: 1px solid #c9a65e;
+  box-shadow: 0 3px 6px rgba(20, 4, 4, 0.45);
+  color: #3a2212;
+  text-align: center;
+}
+.ft-dishname { margin: 0; font: 600 1.16rem/1.15 Georgia, serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ft-place { margin: 1px 0 0; display: flex; align-items: center; justify-content: center; gap: 6px; font: 0.84rem/1.1 Georgia, serif; color: #6a4a32; }
+.ft-place .got { display: block; margin: -6px 0; }
+.ft-place .got svg { width: 26px; height: 26px; display: block; }
+.ft-place .got .ft-stamp { width: 30px; height: 30px; }
+#feast .ft-turn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid #c9a65e;
+  background: #f6ebcf;
+  color: #5a2a1a;
+  box-shadow: 0 2px 6px rgba(20, 4, 4, 0.35);
+}
+.ft-turn svg { width: 22px; height: 22px; display: block; }
+#feast .ft-turn:hover:not(:disabled) { background: #fffdf4; border-color: #8a5a1a; }
+#feast .ft-turn:disabled { opacity: 0.35; cursor: default; }
+.ft-acts { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 7px; padding-top: 2px; }
+.ft-taste {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 44px;
+  padding: 0 18px 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--gold);
+  background: #7a4a18;
+  color: #fff6dc;
+  font-size: 0.95rem;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+.ft-taste:hover { background: #90591f; }
+.ft-taste .ico svg { width: 24px; height: 24px; display: block; }
+.ft-say { margin: 0; min-height: 1.3em; font: italic 0.98rem/1.25 Georgia, serif; color: #fff1d4; text-align: center; text-shadow: 0 1px 4px rgba(20, 0, 0, 0.9); }
+.tall .ft-acts, .short .ft-acts { flex-direction: row; justify-content: center; gap: 10px; }
+.tall .ft-say, .short .ft-say { font-size: 0.86rem; line-height: 1.2; text-align: left; max-width: 58%; }
+.tall .ft-say:empty, .short .ft-say:empty { display: none; }
+.short .ft-nav { height: 44px; }
+.short .ft-names { padding: 2px 10px 3px; }
+.short .ft-dishname { font-size: 0.98rem; }
+.short .ft-place { font-size: 0.74rem; }
+.short .ft-taste { height: 40px; padding: 0 12px 0 8px; font-size: 0.86rem; }
+
+.ft-card {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  border-radius: 8px;
+  background:
+    linear-gradient(90deg, rgba(120, 90, 40, 0.1), rgba(0, 0, 0, 0) 4%, rgba(0, 0, 0, 0) 96%, rgba(120, 90, 40, 0.12)),
+    #fbf4e2;
+  box-shadow: 0 1px 0 #fffdf6 inset, 0 0 0 1px #d8ccb0, 0 10px 26px rgba(0, 0, 0, 0.45);
+  color: #2a1a10;
+  overflow: hidden;
+  touch-action: pan-y;
+}
+.ft-tabs { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ft-tabs .panel-tabs { flex: none; display: flex; gap: 4px; padding: 6px 48px 0 8px; border-bottom: 2px solid #c1272d; }
+.ft-tabs .tab {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 2px 6px;
+  border: 1px solid #d8c8a0;
+  border-bottom: 0;
+  border-radius: 9px 9px 0 0;
+  background: #efe2c2;
+  color: #6a4a32;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+.ft-tabs .tab .ico svg { width: 24px; height: 24px; display: block; }
+.ft-tabs .tab[aria-selected="true"] { background: #c1272d; border-color: #c1272d; color: #fff8e8; }
+.ft-tabs .tab:hover:not([aria-selected="true"]) { background: #f9f0d8; }
+#feast .ft-x {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid #c9a65e;
+  background: #fffdf4;
+  color: #5a2a1a;
+}
+.ft-x svg { width: 19px; height: 19px; display: block; }
+#feast .ft-x:hover { background: #fff; border-color: #8a5a1a; }
+.ft-cardx { position: absolute; right: 6px; top: 8px; z-index: 1; }
+.ft-tabs .pane { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ft-page { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+.ft-flow { position: absolute; column-fill: auto; font: 1.12rem/1.46 Georgia, serif; }
+.ft-flow p { margin: 0 0 0.7em; orphans: 2; widows: 2; }
+.ft-flow h4 { margin: 0.5em 0 0.25em; font: 600 1.04em/1.2 Georgia, serif; color: #a01e26; break-after: avoid; }
+.ft-flow ul, .ft-flow ol { margin: 0; padding: 0 0 0 1.25em; }
+.ft-flow ol { padding-left: 1.55em; }
+.ft-flow li { margin: 0 0 0.32em; break-inside: avoid; }
+.ft-flow ol li { margin-bottom: 0.55em; }
+.ft-flow li::marker { color: #c1272d; font-weight: 700; }
+.ft-flow .ft-meta { padding-bottom: 0.5em; border-bottom: 1px dashed #cbb586; color: #6a4a32; font-size: 0.94em; break-inside: avoid; }
+.ft-flow .ft-meta b { color: #7a1a1e; }
+.ft-flow .ft-tip { margin-top: 0.7em; padding: 0.5em 0.8em; border-radius: 6px; background: #f1e3bd; break-inside: avoid; }
+.ft-tip b { color: #7a1a1e; }
+.ft-pager { flex: none; display: flex; align-items: center; justify-content: center; gap: 14px; height: 50px; }
+.ft-pager.single .ft-turn { visibility: hidden; }
+.ft-pno { min-width: 92px; text-align: center; font: italic 0.88rem Georgia, serif; color: #7a5a40; }
+.short .ft-flow { font-size: 0.92rem; line-height: 1.36; }
+.short .ft-pager { height: 42px; }
+#feast.short .ft-pager .ft-turn { width: 38px; height: 38px; }
+.short .ft-tabs .tab { min-height: 36px; font-size: 0.78rem; }
+.short .ft-tabs .panel-tabs { padding-top: 4px; }
+#feast.short .ft-cardx { width: 34px; height: 34px; top: 4px; }
+@media (max-width: 640px) {
+  .ft-flow { font-size: 0.97rem; line-height: 1.4; }
+  .ft-tabs .panel-tabs { gap: 3px; padding-left: 5px; }
+  .ft-tabs .tab { flex-direction: column; gap: 0; padding: 2px 1px; font-size: 0.7rem; min-height: 46px; }
+  .ft-tabs .tab .ico svg { width: 22px; height: 22px; }
+}
+.ft-cook { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 10px 18px; text-align: center; }
+.ft-dots { display: flex; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.ft-dots li { width: 13px; height: 13px; box-sizing: border-box; border-radius: 50%; border: 2px solid #c9a65e; background: #fffdf4; }
+.ft-dots .done { background: #2c7440; border-color: #2c7440; }
+.ft-dots .now { background: #ffcf3e; border-color: #a8741a; transform: scale(1.25); }
+.ft-stepno { margin: 0; font: italic 0.95rem Georgia, serif; color: #7a5a40; }
+.ft-text { margin: 0; max-width: 26em; font: 1.12rem/1.42 Georgia, serif; }
+#feast:not(.tall):not(.short) .ft-cook { gap: 18px; }
+#feast:not(.tall):not(.short) .ft-cook .ft-text { font-size: 1.36rem; }
+#feast:not(.tall):not(.short) .ft-cook .ft-go { font-size: 1.2rem; min-height: 60px; padding: 8px 34px; }
+.ft-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.ft-go {
+  min-height: 52px;
+  padding: 8px 26px;
+  border-radius: 999px;
+  border: 1px solid #7a1218;
+  background: #c1272d;
+  color: #fff8e8;
+  font-size: 1.05rem;
+  font-weight: 700;
+  box-shadow: 0 3px 0 #7a1218, 0 5px 12px rgba(60, 10, 10, 0.35);
+}
+.ft-go:hover { background: #d33139; }
+.ft-go:active { transform: translateY(2px); box-shadow: 0 1px 0 #7a1218; }
+.ft-go[aria-disabled="true"] { opacity: 0.55; cursor: default; }
+.ft-go.plain { background: #f1e3bd; color: #5a2a1a; border-color: #b08a50; box-shadow: 0 3px 0 #b08a50; }
+.ft-go.plain:hover { background: #fbf0d0; }
+.ft-served { display: flex; align-items: center; gap: 10px; }
+.ft-served svg { width: 38px; height: 38px; }
+.ft-served h3 { margin: 0; font: 600 1.4rem Georgia, serif; color: #a01e26; }
+.short .ft-cook, .snug .ft-cook { gap: 8px; padding: 6px 14px; }
+.short .ft-text, .snug .ft-text { font-size: 0.98rem; line-height: 1.32; }
+.short .ft-go, .snug .ft-go { min-height: 44px; padding: 5px 20px; font-size: 0.95rem; }
+.short .ft-served h3, .snug .ft-served h3 { font-size: 1.15rem; }
+.short .ft-served svg, .snug .ft-served svg { width: 28px; height: 28px; }
+
+/* The passport and the game, over the table. */
+.ft-over { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; padding: 10px; background: rgba(16, 6, 8, 0.55); }
+.ft-panel:focus { outline: none; }
+.ft-panel {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(860px, 100%);
+  max-height: 100%;
+  padding: 10px 14px 14px;
+  border-radius: 12px;
+  background: linear-gradient(90deg, rgba(120, 90, 40, 0.1), rgba(0, 0, 0, 0) 4%, rgba(0, 0, 0, 0) 96%, rgba(120, 90, 40, 0.12)), #fbf4e2;
+  box-shadow: 0 0 0 1px #d8ccb0, 0 14px 44px rgba(0, 0, 0, 0.6);
+  color: #2a1a10;
+}
+.ft-over.full .ft-panel { width: min(620px, 100%); }
+.ft-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+.ft-head h2 { flex: 1; margin: 0; font: 600 1.3rem/1.2 Georgia, serif; color: #a01e26; }
+.ft-lead { margin: 0 0 8px; font: 0.98rem/1.35 Georgia, serif; color: #4a3020; }
+.ft-pages { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 10px; }
+.ft-visa {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto 1fr;
+  align-items: center;
+  gap: 2px 6px;
+  min-width: 0;
+  height: 128px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid #c9b684;
+  background: repeating-linear-gradient(45deg, #f4ead0 0 6px, #f0e4c4 6px 12px);
+  color: #3a2212;
+  font-size: 0.84rem;
+  font-weight: 600;
+  text-align: left;
+}
+.ft-visa:hover { border-color: #8a5a1a; background: #fffaf0; }
+.ft-visa .pl { min-width: 0; line-height: 1.1; }
+.ft-visa .sp { grid-column: 1 / -1; align-self: stretch; display: grid; place-items: center; border-radius: 4px; }
+.ft-visa:not(.has) .sp::after { content: ''; width: 62px; height: 62px; border-radius: 50%; border: 2px dashed #cbb586; }
+.ft-stamp { width: 84px; height: 84px; display: block; }
+.ft-visa .star { position: absolute; right: 5px; bottom: 5px; }
+.ft-visa .star svg { width: 30px; height: 30px; display: block; }
+.ft-row.end { justify-content: flex-end; }
+.ft-over .ft-reset { min-height: 40px; padding: 4px 16px; font-size: 0.86rem; }
+.ft-party { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 8px; margin: 4px 0 10px; }
+.full .ft-lead { text-align: center; font-size: 1.06rem; }
+.ft-quiz { display: grid; grid-template-columns: 1fr 1.15fr; gap: 16px; align-items: center; }
+.ft-qpic { width: 100%; display: block; border-radius: 10px; background: radial-gradient(ellipse at 50% 40%, #a62c36, #6e141c); }
+.ft-ask { display: flex; flex-direction: column; gap: 10px; }
+.ft-clue { min-height: 5.7em; max-width: none; }
+.ft-clue b { color: #a01e26; }
+.ft-flags { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ft-flagbtn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  border: 2px solid #c9b684;
+  background: #fffdf4;
+  color: #3a2212;
+  font-size: 0.98rem;
+  font-weight: 600;
+  text-align: left;
+}
+.ft-flagbtn .ft-flag { width: 45px; height: 30px; }
+.ft-flagbtn:hover:not([aria-disabled="true"]) { border-color: #8a5a1a; background: #fff; }
+.ft-flagbtn[aria-disabled="true"] { cursor: default; opacity: 0.55; }
+.ft-flagbtn.right { opacity: 1; border-color: #2c7440; background: #dcefd8; }
+.ft-flagbtn.wrong { opacity: 1; border-color: #c1272d; background: #f8dcd6; }
+.ft-ask .ft-row { min-height: 56px; }
+.ft-result { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 6px 6px; text-align: center; }
+.ft-score { margin: 0; font: 1.4rem/1 Georgia, serif; }
+.ft-score b { font-size: 3.4rem; color: #a01e26; }
+.ft-best { margin: 0; font: italic 1rem Georgia, serif; color: #7a5a40; }
+.tall .ft-pages { grid-template-columns: repeat(3, 1fr); --visa: clamp(72px, calc((var(--vh) - 262px) / 4), 128px); }
+.tall .ft-visa { height: var(--visa); }
+.tall .ft-visa .ft-stamp { width: calc(var(--visa) - 44px); height: calc(var(--visa) - 44px); }
+.tall .ft-visa:not(.has) .sp::after { width: calc(var(--visa) - 60px); height: calc(var(--visa) - 60px); }
+.tall .ft-quiz { grid-template-columns: 1fr; gap: 8px; justify-items: center; }
+.tall .ft-qpic { width: min(78%, 420px, calc((var(--vh) - 440px) * 1.3)); }
+.short .ft-head { margin-bottom: 2px; }
+.short .ft-head h2 { font-size: 1.1rem; }
+#feast.short .ft-head .ft-x { width: 34px; height: 34px; }
+.short .ft-panel { padding: 6px 12px 8px; }
+.short .ft-lead { margin-bottom: 5px; font-size: 0.86rem; }
+.short .ft-pages { grid-template-columns: repeat(6, 1fr); gap: 5px; margin-bottom: 5px; }
+.short .ft-visa { height: 116px; padding: 4px 5px; font-size: 0.7rem; gap: 1px 4px; }
+.short .ft-visa .ft-stamp { width: 74px; height: 74px; }
+.short .ft-over .ft-reset { min-height: 36px; }
+.short .ft-party .ft-stamp { width: 62px; height: 62px; }
+.short .ft-quiz { gap: 12px; }
+.short .ft-ask { gap: 6px; }
+.short .ft-flagbtn { min-height: 46px; padding: 3px 8px; font-size: 0.86rem; }
+.short .ft-flagbtn .ft-flag { width: 36px; height: 24px; }
+.short .ft-ask .ft-row { min-height: 48px; }
+@media (max-width: 640px) {
+  .ft-visa { font-size: 0.74rem; padding: 5px 6px; gap: 1px 5px; }
+  .ft-flagbtn { font-size: 0.86rem; padding: 4px 8px; gap: 8px; }
+  .ft-flagbtn .ft-flag { width: 36px; height: 24px; }
+  .ft-party .ft-stamp { width: 74px; height: 74px; }
+}
+.ft-hint {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--top) + 54px);
+  transform: translateX(-50%);
+  max-width: calc(100% - 24px);
+  box-sizing: border-box;
+  margin: 0;
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(34, 20, 24, 0.94);
+  border: 1px solid var(--gold);
+  color: var(--ink);
+  font-size: 0.92rem;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.4s;
+  z-index: 3;
+}
+.ft-hint.show { opacity: 1; }
+.ft-fade { position: absolute; inset: 0; background: #05060f; opacity: 0; pointer-events: none; transition: opacity 0.3s; z-index: 5; }
+.ft-fade.on { opacity: 1; }
+/* The top bar on narrow screens: pictures only, but for the passport's count. */
+@media (max-width: 900px) {
+  .ft-sub { display: none; }
+  .ft-name { padding: 4px 12px; }
+  #feast .pill { width: 44px; padding: 0; }
+  #feast .pill .lbl { display: none; }
+  #feast .ft-pass { width: auto; padding: 0 10px 0 6px; gap: 3px; }
+  #feast .ft-pass .lbl { display: inline; font-size: 0.82rem; }
+  #feast .ft-pass .word { display: none; }
+}
+@media (max-width: 480px) {
+  .ft-top { gap: 5px; }
+  .ft-name { padding: 4px 9px; }
+  .ft-title { font-size: 0.9rem; line-height: 1.12; white-space: normal; }
+  #feast.dishing .ft-guess { display: none; }
+  .ft-names { padding: 4px 9px 5px; }
+  .ft-dishname { font-size: 1.04rem; }
+}
+@media (max-width: 350px) {
+  .ft-name { display: none; }
+  .ft-close { margin-right: auto; }
+  .ft-visa { font-size: 0.68rem; padding: 4px; }
+  .ft-visa .ft-flag { width: 18px; height: 12px; }
+  .ft-flagbtn { font-size: 0.8rem; min-height: 50px; }
+  .ft-tabs .tab { font-size: 0.64rem; }
+}
+/* end of the Christmas table */
+
 /* --- splash: covers the page while the room is built (main.js fades it) ----- */
 #splash {
   position: fixed;

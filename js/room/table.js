@@ -3,6 +3,8 @@
 // pudding (tap to set it alight), a layer cake (tap to cut a slice), candles,
 // and tea: the kettle on its warmer whistles when it's hot; drag it over a
 // cup to pour, and tap a full cup to sip (a slurp; the last sip, a long one).
+// The recipe book at the back (or the buffet's front) opens the Christmas
+// table, a scene of its own (feast.js).
 
 import { el, g, f1, noise1 } from '../core/util.js';
 import { S } from '../core/scene.js';
@@ -16,6 +18,7 @@ import { toast } from '../core/ui.js';
 import { part } from './room.js';
 import { flame, TAPER } from './flame.js';
 import { floorPoinsettia } from './decor.js';
+import { open as openFeast } from './feast.js';
 
 const W = 'D', TOP = 90, ON = 26;
 const spot = u => wallPoint(W, u, TOP, ON);
@@ -27,6 +30,7 @@ export function init() {
   drawBuffet();
   const fp = wallPoint(W, -124, 0, 30);
   floorPoinsettia(fp.x, Math.hypot(124, 270), { seed: 31, size: 1.1 });
+  recipeBook(-9);
   cookies(-28);
   goose(10);
   cranberry(42);
@@ -67,7 +71,25 @@ function drawBuffet() {
     <path d="M-100 67v20M100 67v20M-96 67v18M96 67v18" stroke="#3a2212" stroke-width="3.4" stroke-linecap="round"/>
     <path d="M-102 67h204" stroke="#3a2212" stroke-width="2"/>
     <path d="M-98 0v8l3 5l3 -5l3 5l3 -5v-8M92 0v8l3 5l3 -5v-8" fill="#f7f1e3" stroke="#e2d6bc" stroke-width=".3"/>`;
-  hit(front, { label: 'The buffet', size: 60, closeup, tap: () => {} });
+  hit(front, { label: 'The buffet: sit down to the Christmas table', size: 60, closeup, tap: () => openFeast() });
+}
+
+// --- the recipe book ------------------------------------------------------------------------------
+// Open on a wooden stand behind the food: a picture of a pudding on one page,
+// its recipe on the other, and a red ribbon to mark the place.
+function recipeBook(u) {
+  const { node } = place(u, `
+    <defs><linearGradient id="bookLeft" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6a4a20" stop-opacity=".16"/><stop offset=".25" stop-color="#6a4a20" stop-opacity="0"/><stop offset=".6" stop-color="#6a4a20" stop-opacity=".02"/><stop offset="1" stop-color="#6a4a20" stop-opacity=".5"/></linearGradient><linearGradient id="bookRight" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6a4a20" stop-opacity=".45"/><stop offset=".3" stop-color="#fff" stop-opacity=".12"/><stop offset="1" stop-color="#6a4a20" stop-opacity=".14"/></linearGradient></defs>
+    <ellipse cx="0" cy="0" rx="17" ry="2.4" fill="#2a1206" opacity=".35"/>
+    <path d="M-15 -1L-9 -17M15 -1L9 -17" stroke="#4a2a18" stroke-width="1.8" stroke-linecap="round"/><path d="M-16 -2.6H16V.4H-16Z" fill="#8a5a36"/><path d="M-16 -2.6H16V-1.6H-16Z" fill="#b98652"/><path d="M-16 .4H16" stroke="#4a2a18" stroke-width=".5"/>
+    <path d="M-17.4 -4L-16 -26Q-8 -28.4 0 -25.4Q8 -28.4 16 -26L17.4 -4Q8 -6 0 -2.8Q-8 -6 -17.4 -4Z" fill="#8e1f28"/><path d="M-17.4 -4L-16 -26" stroke="#c9505a" stroke-width=".5"/>
+    <path d="M-16.4 -4.8L-15.2 -25.4Q-7 -27.6 0 -24.6V-3.8Q-8 -6.8 -16.4 -4.8Z" fill="#fbf4e2"/><path d="M16.4 -4.8L15.2 -25.4Q7 -27.6 0 -24.6V-3.8Q8 -6.8 16.4 -4.8Z" fill="#f3e8cd"/>
+    <path d="M-16.4 -4.8L-15.2 -25.4Q-7 -27.6 0 -24.6V-3.8Q-8 -6.8 -16.4 -4.8Z" fill="url(#bookLeft)"/><path d="M16.4 -4.8L15.2 -25.4Q7 -27.6 0 -24.6V-3.8Q8 -6.8 16.4 -4.8Z" fill="url(#bookRight)"/>
+    <g transform="translate(-8.8 -12)"><ellipse cx="0" cy="3" rx="5.6" ry="1.5" fill="#dfe6f0" stroke="#2f5fa8" stroke-width=".35"/><path d="M-3.8 2.8C-4.4 -3.4 4.4 -3.4 3.8 2.8Q0 4.2 -3.8 2.8Z" fill="#4e2412"/><path d="M-3.2 -.4C-2.6 -3.4 2.6 -3.4 3.2 -.4Q2.4 1.4 1.4 0Q.4 2 -.8 .2Q-2 1.6 -3.2 -.4Z" fill="#fffaf0"/><path d="M0 -2.6q-2.4 -1.8 -3 .2q1.800 .8 3 -.2q1.200 1 3 .2q-.6 -2 -3 -.2z" fill="#2f7a3e"/><circle cy="-2.700" r=".7" fill="#d3222c"/></g>
+    <path d="M-13.4 -21.400Q-8.600 -22.600 -4.200 -21.400" stroke="#a01e26" stroke-width="1" fill="none"/>
+    <path d="M4.400 -22.400Q8.400 -23.600 12.600 -22.400" stroke="#a01e26" stroke-width="1" fill="none"/><path d="M4.400 -19.600q4.600 -1 9.200 -.2M4.400 -17.200q4.600 -1 9.400 -.2M4.400 -14.800q3.600 -.8 7 -.3M4.600 -12.400q4.600 -1 9.400 -.2M4.600 -10q4.600 -1 9.600 -.2M4.600 -7.600q3.400 -.8 6.400 -.3" stroke="#8a6a4a" stroke-width=".55" fill="none"/>
+    <path d="M.6 -25.200Q1.800 -14 1 -3.600L2.400 1.800L.6 .8L-.8 2.200L-.6 -3.800Q.2 -14 -.4 -25.200Z" fill="#c1272d"/>`, 12);
+  hit(node, { label: 'The recipe book: Christmas dishes from twelve countries', size: 26, closeup, tap: () => openFeast() });
 }
 
 // --- cookies ----------------------------------------------------------------------------------

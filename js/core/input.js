@@ -174,8 +174,8 @@ export function onKey(fn) { keyListeners.push(fn); }
 
 function onKeyDown(e) {
   if (e.key === 'Tab') S.tabbing = true;
-  // The book reader, the pond game (skate.js), the sledding race (sled.js) and the piano (recital.js) take the keys for themselves.
-  if (['reading', 'skating', 'sledding', 'recital'].some(c => document.body.classList.contains(c))) return;
+  // The book reader, the pond game (skate.js), the sledding race (sled.js), the piano (recital.js) and the Christmas table (feast.js) take the keys for themselves.
+  if (['reading', 'skating', 'sledding', 'recital', 'feasting'].some(c => document.body.classList.contains(c))) return;
   if (e.target.closest?.('input, textarea, select, dialog')) return;
   tapListeners.forEach(fn => fn());
   for (const fn of keyListeners) if (fn(e)) { e.preventDefault(); return; }
