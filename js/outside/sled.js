@@ -62,6 +62,19 @@ const STEER_EASE = 10;                 // how fast the steering follows the keys
 const TILT = { full: 24, dead: 2, curve: 1.2 };
 // The view: how far ahead anything is drawn, the fade-in at that distance, the nearest drawn.
 const VIEW = 210, FADE = 35, NEAR = 0.6;
+// The snow, as it should look on the screen. By day the scene is brightened (applySky), which would turn all of
+// this pure white, so tintSnow() allows for that; `lift` is how far it then whitens by day (0: as at night).
+const SNOW = {
+  lift: 0.25,
+  run: '#eef2fb', patch: '#e3e9f7', hollow: '#d3dcf0', light: '#fdfeff',        // the run: its snow, broad patches and shaded edges, hollows, lit rims
+  bankIn: ['#fbfcff', '#e4eaf7'], bankOut: ['#c6d1ea', '#b9c7e4'],   // its banks (left, right)
+  side: ['#c5d0ec', '#ccd6ef', '#d3dcf1'], sideDay: ['#e3ebfb', '#dae3f6', '#d5def3'],   // the deep snow (far to near), at night and by day
+  drift: '#b9c6e4', driftLight: '#e4eaf8',                                     // ...and its drifts
+  track: '#a4b3da',
+  jump: ['#c0cde9', '#e9effb'], ridge: '#a3b4db', jumpSide: '#9dafd8', jumpLine: '#8698c8', jumpShade: '#a9b8dc', paint: '#3f7fd6',   // the jump: foot to lip, its ridges, sides, shadow and painted lines
+};
+// The marks on the run: a row of them every `row` metres, none lower than `min` on the screen (so none far off).
+const MARKS = { row: 1.3, min: 1.6 };
 // Sounds: the runners' hiss (level and pitch rise with speed), deep snow, landings.
 const HISS = { gain: RUNNER.gain, low: 900, high: 2600, deep: 0.5 };
 const CRUNCH_GAIN = 0.35, LAND_GAIN = 0.7;
@@ -87,7 +100,8 @@ let awake = null;                      // keeps the screen on while there is not
 const fx = [], flakes = [], puffs = [];
 const cam = { f: 800, H: 3.4, HOR: 270, W: 1600, s: 1, dpr: 1, back: 7.5, x: 0, y: 3.4, z: -7.5, phi: 0, sp: 0, cp: 1 };
 let ctxFar = null, ctxNear = null, snowGrad = null;
-let lastMinute = -1, night = 1, skyT = '';
+let lastMinute = -1, night = 1, skyT = '', dayL = 0;
+let snow = null;                       // SNOW's colours, ready to draw with now
 let hiss = null;
 const hudCache = {};
 let drawn = [];                        // what was drawn last frame, in order (for the driver)
@@ -1125,8 +1139,7 @@ function layout() {
   const sc = cam.f / 1000;
   els.sky.style.width = `${(4800 * sc * s).toFixed(1)}px`;
   els.sky.style.height = `${(1560 * sc * s).toFixed(1)}px`;
-  snowGrad = ctxFar.createLinearGradient(0, cam.HOR, 0, 900);
-  snowGrad.addColorStop(0, '#c9d3ee'); snowGrad.addColorStop(0.3, '#d3dcf1'); snowGrad.addColorStop(1, '#dde3f4');
+  tintSnow();
   if (!flakes.length) for (let i = 0; i < 70; i++) flakes.push({ x: Math.random(), y: Math.random(), r: 0.8 + Math.random() * 2, v: 18 + Math.random() * 30, ph: Math.random() * 6 });
   skyT = '';
   placeCam(0, true);
@@ -1167,12 +1180,17 @@ function clipNear(pts) {
   }
   return out;
 }
-function poly(ctx, pts, fill, stroke, lw) {
+// Adds a polygon in the world to the path; false if it is all behind us.
+function trace(ctx, pts) {
   const c = clipNear(pts.map(p => toCam(p[0], p[1], p[2])));
   if (c.length < 3) return false;
-  ctx.beginPath();
   c.forEach((q, i) => { const s = scr(q); if (i) ctx.lineTo(s[0], s[1]); else ctx.moveTo(s[0], s[1]); });
   ctx.closePath();
+  return true;
+}
+function poly(ctx, pts, fill, stroke, lw) {
+  ctx.beginPath();
+  if (!trace(ctx, pts)) return false;
   if (fill) { ctx.fillStyle = fill; ctx.fill(); }
   if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw || 1; ctx.stroke(); }
   return true;
@@ -1218,7 +1236,8 @@ function render(t, dt) {
   const split = toCam(me.x, 0, me.z)[2] - 0.2;
   drawn = [];
   for (const { it, d } of list) {
-    const ctx = d >= split ? F : N;
+    // (A jump is never in front of the sled: riding up it, the sled is on top.)
+    const ctx = d >= split || it.type === 'ramp' ? F : N;
     const alpha = clamp((VIEW - (it.z - cam.z)) / FADE, 0, 1);
     if (alpha <= 0) continue;
     ctx.globalAlpha = alpha;
@@ -1238,8 +1257,10 @@ function drawGround(ctx) {
   const zs = [];
   for (let z = cam.z - 4; z < cam.z + VIEW; z += 0.6 + Math.max(0, z - cam.z) * 0.045) zs.push(z);
   const L = zs.map(z => [C.cx(z) - C.w(z) / 2, z]), Rr = zs.map(z => [C.cx(z) + C.w(z) / 2, z]);
+  const marks = snowMarks();
+  stampMarks(ctx, marks.drifts);
   // Sparkles in the deep snow either side.
-  ctx.fillStyle = 'rgba(244, 248, 255, 0.75)';
+  ctx.fillStyle = snow.sparkle;
   ctx.beginPath();
   const c0 = Math.floor(cam.z / 4);
   for (let i = c0; i < c0 + VIEW / 4; i++) {
@@ -1254,27 +1275,18 @@ function drawGround(ctx) {
   }
   ctx.fill();
   // The groomed run, and its banks of snow pushed up either side.
-  poly(ctx, [...L.map(([x, z]) => [x, 0, z]), ...Rr.slice().reverse().map(([x, z]) => [x, 0, z])], '#eef2fb');
+  poly(ctx, [...L.map(([x, z]) => [x, 0, z]), ...Rr.slice().reverse().map(([x, z]) => [x, 0, z])], snow.run);
+  // Its edges, shaded a little towards the banks, and its texture.
+  const inset = (side, [x, z]) => [x - side * (0.85 + 0.3 * Math.sin(z * 0.19) + 0.15 * Math.sin(z * 0.43)), 0, z];
+  for (const [side, edge] of [[-1, L], [1, Rr]]) poly(ctx, [...edge.map(([x, z]) => [x, 0, z]), ...edge.map(p => inset(side, p)).reverse()], snow.patch);
+  stampMarks(ctx, marks.patches);
+  stampMarks(ctx, marks.small);
   for (const side of [-1, 1]) {
-    const edge = side < 0 ? L : Rr;
+    const edge = side < 0 ? L : Rr, i = side < 0 ? 0 : 1;
     const crest = edge.map(([x, z]) => [x + side * 0.55, 0.3, z]), outer = edge.map(([x, z]) => [x + side * 1.4, 0, z]);
-    poly(ctx, [...edge.map(([x, z]) => [x, 0, z]), ...crest.slice().reverse()], side < 0 ? '#f8faff' : '#e8edf9');
-    poly(ctx, [...crest, ...outer.slice().reverse()], side < 0 ? '#d6deef' : '#c6d0ea');
+    poly(ctx, [...edge.map(([x, z]) => [x, 0, z]), ...crest.slice().reverse()], snow.bankIn[i]);
+    poly(ctx, [...crest, ...outer.slice().reverse()], snow.bankOut[i]);
   }
-  // Grooming lines down the run, and cross-marks that rush past (a sense of speed).
-  for (const u of [-0.25, 0, 0.25]) line(ctx, zs.map(z => [C.cx(z) + u * C.w(z), 0, z]), 'rgba(168, 182, 220, 0.35)', 1);
-  ctx.beginPath();
-  const d0 = Math.floor(cam.z / 2.5);
-  for (let i = d0; i < d0 + 70; i++) {
-    const z = i * 2.5, w = C.w(z), a = C.cx(z) + (hash(i) - 0.5) * w * 0.85;
-    const p = toCam(a, 0, z), q = toCam(a + 0.9 + hash(i + 9) * 1.2, 0, z + 0.15);
-    if (p[2] < NEAR || q[2] < NEAR) continue;
-    const s1 = scr(p), s2 = scr(q);
-    ctx.moveTo(s1[0], s1[1]); ctx.lineTo(s2[0], s2[1]);
-  }
-  ctx.strokeStyle = 'rgba(160, 176, 214, 0.5)';
-  ctx.lineWidth = 1.2;
-  ctx.stroke();
   // The start line, the finish line (chequered) and the frozen creek.
   const band = (z0, z1, fill, x0, x1) => poly(ctx, [[x0, 0, z0], [x1, 0, z0], [x1, 0, z1], [x0, 0, z1]], fill);
   if (Math.abs(cam.z) < VIEW) band(-0.15, 0.15, '#c1272d', C.cx(0) - C.w(0) / 2, C.cx(0) + C.w(0) / 2);
@@ -1298,7 +1310,98 @@ function drawGround(ctx) {
   const tr = me.trail;
   if (tr.length > 1) {
     const offs = riderKey === 'sled' ? [-0.19, 0.19] : [-0.2, -0.07, 0.07, 0.2];
-    for (const o of offs) line(ctx, tr.map(p => p && [p.x + Math.cos(p.th) * o, 0, p.z - Math.sin(p.th) * o]), 'rgba(150, 166, 210, 0.5)', riderKey === 'sled' ? 1.4 : 1.1);
+    for (const o of offs) line(ctx, tr.map(p => p && [p.x + Math.cos(p.th) * o, 0, p.z - Math.sin(p.th) * o]), snow.track, riderKey === 'sled' ? 1.4 : 1.1);
+  }
+}
+
+// The snow's texture: marks lying at fixed spots, so they rush past with the snow. On the run, broad patches a
+// shade off white, and small hollows, wind ripples and lumps, each shaded with a lit rim; in the deep snow on
+// either side, larger drifts. Each is a stamp from one small sheet of pictures (many little curves drawn afresh
+// each frame cost far more), baked again when the daylight changes.
+const STAMP_W = 256, STAMP_H = 128, STAMP_LEVELS = 4;
+// Each kind: how deep it lies down the hill for its half-width, and its slivers of [colour, middle (from the
+// far edge, 0..1, and all of it must stay between), half-width, thickness, arch (over 0 like the top of a mound, under 0 like the rim of a bowl)].
+const STAMPS = {
+  patch: { deep: 0.62, parts: [['patch', 0.52, 0.97, 0.44, 0.1], ['patch', 0.54, 0.8, 0.4, -0.2, 0.12]] },
+  hollow: { deep: 0.62, parts: [['hollow', 0.2, 0.97, 0.24, -0.42], ['light', 0.46, 0.86, 0.13, -0.4]] },
+  lump: { deep: 0.95, parts: [['hollow', 0.9, 0.97, 0.3, 0.4], ['light', 0.66, 0.86, 0.32, 0.36]] },
+  ripples: { deep: 1.7, parts: [['hollow', 0.16, 0.66, 0.05, 0.09], ['hollow', 0.38, 0.7, 0.05, 0.09, 0.26], ['hollow', 0.62, 0.62, 0.05, 0.08, -0.24], ['hollow', 0.86, 0.5, 0.05, 0.07, 0.1]] },
+  drift: { deep: 0.6, parts: [['drift', 0.84, 0.97, 0.3, 0.4], ['driftLight', 0.63, 0.9, 0.26, 0.38]] },
+};
+const KINDS = Object.keys(STAMPS);
+let sheet = null, sheetL = -1;
+
+// The sheet: a row for each kind and its mirror image, each at full size and halved a few times for far off.
+function bakeStamps() {
+  if (sheet && Math.abs(sheetL - dayL) < 0.01) return;
+  sheetL = dayL;
+  sheet ||= document.createElement('canvas');
+  sheet.width = STAMP_W * 2; sheet.height = STAMP_H * KINDS.length * 2;
+  const c = sheet.getContext('2d');
+  KINDS.forEach((kind, row) => {
+    for (const flip of [0, 1]) for (let level = 0; level < STAMP_LEVELS; level++) {
+      const q = 0.5 ** level, w = (STAMP_W / 2) * q, h = STAMP_H * q;
+      c.setTransform(flip ? -w : w, 0, 0, h, stampX(level) + w, (row * 2 + flip) * STAMP_H);
+      for (const [tone, y, a, thick, arch, dx = 0] of STAMPS[kind].parts) {
+        c.fillStyle = snow[tone];
+        c.beginPath();
+        c.moveTo(dx - a, y);
+        c.bezierCurveTo(dx - a * 0.55, y - arch - thick * 0.9, dx + a * 0.3, y - arch - thick * 1.1, dx + a, y);
+        c.bezierCurveTo(dx + a * 0.4, y - arch + thick * 0.5, dx - a * 0.4, y - arch + thick * 0.4, dx - a, y);
+        c.fill();
+      }
+    }
+  });
+}
+const stampX = level => STAMP_W * 2 * (1 - 0.5 ** level);
+
+// Where they lie on this run, in order down the hill, worked out once: [x, z, half-width, row of the sheet, depth].
+const marksOf = {};
+function snowMarks() {
+  if (marksOf[courseKey]) return marksOf[courseKey];
+  const M = { patches: [], small: [], drifts: [] };
+  const lay = (list, kind, x, z, a, r) => list.push({ x, z, a, row: KINDS.indexOf(kind) * 2 + (r < 0.5 ? 0 : 1), deep: a * STAMPS[kind].deep });
+  for (let i = Math.floor(C.z0 / MARKS.row); i * MARKS.row < C.zEnd; i++) {
+    for (let j = 0; j < 3; j++) {
+      const h = n => hash(i * 17.3 + j * 5.7 + n * 1.31), z = (i + h(0)) * MARKS.row, kind = h(1), u = h(3);
+      const x = C.cx(z) + (h(2) - 0.5) * (C.w(z) - 4.5);
+      if (kind < 0.4) lay(M.small, 'hollow', x, z, 0.5 + u * 0.8, h(4));
+      else if (kind < 0.75) lay(M.small, 'ripples', x, z, 0.75 + u * 0.45, h(4));
+      else lay(M.small, 'lump', x, z, 0.22 + u * 0.3, h(4));
+    }
+  }
+  for (let i = Math.floor(C.z0 / 4); i * 4 < C.zEnd; i++) {
+    const h = n => hash(i + n), z = (i + h(0.5)) * 4, a = 1.6 + h(0.2) * 2.4;
+    lay(M.patches, 'patch', C.cx(z) + (h(0.7) - 0.5) * (C.w(z) - 2 * a - 1), z, a, h(0.9));
+  }
+  for (let i = Math.floor(C.z0 / 5); i * 5 < C.zEnd; i++) {
+    for (let j = 0; j < 6; j++) {
+      const h = n => hash(i * 11.9 + j * 3.3 + n * 1.7), z = (i + h(0)) * 5, a = 1.2 + h(1) * 2.6;
+      lay(M.drifts, 'drift', C.cx(z) + (j % 2 ? 1 : -1) * (C.w(z) / 2 + 2 + a + h(2) * 24), z, a, h(3));
+    }
+  }
+  for (const list of Object.values(M)) {
+    list.sort((p, q) => p.z - q.z);
+    list.deepest = Math.max(...list.map(m => m.deep));
+  }
+  return (marksOf[courseKey] = M);
+}
+
+// Stamps a list of marks, as far as the deepest of them can be seen.
+function stampMarks(ctx, list) {
+  const flat = MARKS.min / (cam.f * cam.y), end = cam.z + Math.sqrt(list.deepest / flat) / Math.max(0.5, cam.cp);
+  let lo = 0, hi = list.length;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (list[m].z < cam.z) lo = m + 1; else hi = m; }
+  for (let i = lo; i < list.length && list[i].z < end; i++) {
+    const m = list[i], dx = m.x - cam.x, dz = m.z - cam.z, d = dx * cam.sp + dz * cam.cp;
+    if (d < 1.2 || m.deep < flat * d * d) continue;
+    const k = cam.f / d, h = (m.deep * k * cam.y) / d;    // screen units to the metre there; how low it lies
+    const X = cam.W / 2 + k * (dx * cam.cp - dz * cam.sp), rx = m.a * k, Y = cam.HOR + k * cam.y - h / 2;
+    if (X + rx < 0 || X - rx > cam.W || Y > 900) continue;
+    let level = 0;
+    for (let w = rx * 2 * cam.s * cam.dpr; w < STAMP_W * 0.6 && level < STAMP_LEVELS - 1; w *= 2) level++;
+    const q = 0.5 ** level;
+    ctx.drawImage(sheet, stampX(level), m.row * STAMP_H, STAMP_W * q, STAMP_H * q, X - rx, Y, rx * 2, h);
   }
 }
 
@@ -1445,15 +1548,32 @@ function drawGift(ctx, it) {
   }
 }
 
+// A jump of packed snow: a soft shadow round its foot, dark sides, a slope of ridges that lightens as it rises,
+// and thin blue lines painted across it and along its lip, as on a ski jump.
 function drawRamp(ctx, it) {
   const { x, z, w, len, h } = it, hw = w / 2;
+  const at = (dx, u) => [x + dx, h * u, z + len * u];
+  // Its shadow falls to the right, wider as the jump rises, over a little shade all round its foot.
+  poly(ctx, [[x - hw - 0.2, 0, z - 0.15], [x + hw + 0.2, 0, z - 0.15], [x + hw + 0.2, 0, z + len + 0.2], [x - hw - 0.2, 0, z + len + 0.2]], snow.jumpShade);
+  for (const g of [1.9, 1.35]) poly(ctx, [[x + hw, 0, z], [x + hw + g * 0.55, 0, z + len * 0.5], [x + hw + g, 0, z + len + 0.1], [x + hw + g * 0.8, 0, z + len + 0.7], [x, 0, z + len + 0.7]], snow.jumpShade);
   for (const s of [-1, 1]) {
-    if ((cam.x - (x + s * hw)) * s <= 0) continue;
-    poly(ctx, [[x + s * hw, 0, z], [x + s * hw, 0, z + len], [x + s * hw, h, z + len]], '#bcc8e4', '#a8b6d8', 1);
+    const X = x + s * hw;
+    if ((cam.x - X) * s <= 0) continue;
+    poly(ctx, [[X, 0, z], [X, 0, z + len], [X, h, z + len]], snow.jumpSide);
+    for (const v of [0.35, 0.7]) line(ctx, [[X, h * v * 0.5, z + len * 0.5 + len * v * 0.12], [X, h * v, z + len]], snow.jumpLine, 1);
   }
-  poly(ctx, [[x - hw, 0, z], [x + hw, 0, z], [x + hw, h, z + len], [x - hw, h, z + len]], '#f2f5fd');
-  for (const u of [-0.3, 0, 0.3]) line(ctx, [[x + u * w, 0, z], [x + u * w, h, z + len]], 'rgba(170, 184, 222, 0.6)', 1);
-  line(ctx, [[x - hw, h, z + len], [x + hw, h, z + len]], '#ffffff', 2.5);
+  const foot = proj(x, 0, z), lip = proj(x, h, z + len), slope = ctx.createLinearGradient(0, foot ? foot[1] : 1200, 0, lip ? lip[1] : 900);
+  snow.jump.forEach((color, i) => slope.addColorStop(i, color));
+  poly(ctx, [at(-hw, 0), at(hw, 0), at(hw, 1), at(-hw, 1)], slope);
+  ctx.fillStyle = snow.ridge;
+  ctx.beginPath();
+  for (let i = 1; i < 9; i += 2) trace(ctx, [at(-hw, i / 9), at(hw, i / 9), at(hw, (i + 1) / 9), at(-hw, (i + 1) / 9)]);
+  ctx.fill();
+  const p = proj(x, h / 2, z + len / 2), px = p ? p[2] * 100 : 40;   // screen units to the metre there
+  for (const s of [-1, 1]) line(ctx, [at(s * hw, 0), at(s * hw, 1)], snow.light, clamp(px * 0.03, 1, 4));
+  for (const u of [0.36, 0.68]) line(ctx, [at(-hw + 0.12, u), at(hw - 0.12, u)], snow.paint, clamp(px * 0.035, 1, 4));
+  line(ctx, [at(-hw, 1), at(hw, 1)], snow.light, clamp(px * 0.09, 2.5, 9));
+  line(ctx, [at(-hw, 0.95), at(hw, 0.95)], snow.paint, clamp(px * 0.045, 1.4, 5));
   line(ctx, [[x - hw - 0.3, 0, z - 0.1], [x + hw + 0.3, 0, z - 0.1]], '#c1272d', 2);
 }
 
@@ -1782,12 +1902,36 @@ function syncHiss() {
 }
 
 // --- day and night, as outdoors ------------------------------------------------------------------------------------------------
+const brightness = L => 1 + 0.24 * L;
+
+// The snow's colours for the light now: whitened a little by day, then darkened by as much as the scene's
+// filter will brighten them, so what shows is the colour meant.
+function tintSnow() {
+  const up = SNOW.lift * dayL, down = brightness(dayL);
+  const rgb = (hex, lift = up) => [1, 3, 5].map(i => { const v = parseInt(hex.slice(i, i + 2), 16); return (v + (255 - v) * lift) / down; });
+  const css = (c, a = 1) => `rgba(${c.map(v => Math.round(clamp(v, 0, 255))).join(', ')}, ${a})`;
+  const one = (hex, a) => css(rgb(hex), a);
+  snow = {
+    run: one(SNOW.run), patch: one(SNOW.patch), hollow: one(SNOW.hollow), light: one(SNOW.light),
+    bankIn: SNOW.bankIn.map(h => one(h)), bankOut: SNOW.bankOut.map(h => one(h)),
+    drift: one(SNOW.drift), driftLight: one(SNOW.driftLight), sparkle: one(SNOW.light, 0.8), track: one(SNOW.track, 0.6),
+    jump: SNOW.jump.map(h => one(h)), ridge: one(SNOW.ridge, 0.22),
+    jumpSide: one(SNOW.jumpSide), jumpLine: one(SNOW.jumpLine), jumpShade: one(SNOW.jumpShade, 0.35), paint: one(SNOW.paint, 0.85),
+  };
+  bakeStamps();
+  if (!ctxFar) return;
+  snowGrad = ctxFar.createLinearGradient(0, cam.HOR, 0, 900);
+  [0, 0.3, 1].forEach((at, i) => snowGrad.addColorStop(at, css(rgb(SNOW.side[i], 0).map((v, k) => v + (rgb(SNOW.sideDay[i], 0)[k] - v) * dayL))));
+}
+
 function applySky() {
   if (!els.dayRect) return;
   const st = refreshSky(clockNow());
   const L = st.L, tw = st.twilight;
   lastMinute = Math.floor(clockNow().getTime() / 60000);
   night = clamp(1 - L * 1.4, 0, 1);
+  dayL = L;
+  tintSnow();
   setAttr(els.dayRect, 'opacity', L.toFixed(3));
   setAttr(els.duskRect, 'opacity', (tw * 0.85).toFixed(3));
   setAttr(els.stars, 'opacity', Math.max(0, 1 - L * 1.7).toFixed(3));
@@ -1804,7 +1948,7 @@ function applySky() {
   setAttr(els.moon, 'display', st.moon.up ? 'inline' : 'none');
   setAttr(els.moon, 'transform', `translate(${f1(m.x)} ${f1(m.y)})`);
   setAttr(els.halo, 'display', L < 0.5 ? 'inline' : 'none');
-  const filter = L < 0.01 && tw < 0.05 ? '' : `brightness(${(1 + 0.24 * L).toFixed(3)}) saturate(${(1 - 0.1 * L).toFixed(3)}) sepia(${(0.2 * tw).toFixed(3)})`;
+  const filter = L < 0.01 && tw < 0.05 ? '' : `brightness(${brightness(L).toFixed(3)}) saturate(${(1 - 0.1 * L).toFixed(3)}) sepia(${(0.2 * tw).toFixed(3)})`;
   if (els.view.style.filter !== filter) els.view.style.filter = filter;
 }
 
