@@ -19,6 +19,7 @@ import { initSnow, weather } from './outside/snow.js';
 import { initWeather, wx } from './outside/weather.js';
 import { initLights } from './room/lights.js';
 import { initDecor } from './room/decor.js';
+import { showGreeting } from './core/greeting.js';
 
 const $ = id => document.getElementById(id);
 
@@ -117,19 +118,25 @@ function splashProgress(done) {
   const msg = $('splash-msg');
   if (msg && msg.textContent !== line && !splash.classList.contains('failed')) msg.textContent = line;
 }
-function hideSplash() {
-  return new Promise(resolve => {
-    if (!splash) return resolve();
-    // The dev driver pages run the parlor in an iframe: no splash in their shots.
-    if (window.top !== window) { splash.remove(); return resolve(); }
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      let gone = false;
-      const done = () => { if (!gone) { gone = true; splash.remove(); resolve(); } };
-      splash.addEventListener('transitionend', e => { if (e.target === splash) done(); });
-      setTimeout(done, 1000);
-      splash.classList.add('gone');
-    }));
+async function hideSplash() {
+  if (!splash) return;
+  // The dev driver pages run the parlor in an iframe: no splash in their shots,
+  // unless they ask for it (?splash=1).
+  if (window.top !== window && !params.has('splash')) { splash.remove(); return; }
+  // (Frames wait while the page is in a background tab, so the message does too.)
+  const frame = () => new Promise(requestAnimationFrame);
+  await frame();
+  await frame();
+  // The room holds still behind the message, which leaves the time to draw it smoothly.
+  control.frozen = true;
+  try { await showGreeting(splash); } catch (error) { console.error(error); }
+  control.frozen = false;
+  await new Promise(resolve => {
+    splash.addEventListener('transitionend', e => { if (e.target === splash) resolve(); });
+    setTimeout(resolve, 1000);
+    splash.classList.add('gone');
   });
+  splash.remove();
 }
 
 async function loadToys() {

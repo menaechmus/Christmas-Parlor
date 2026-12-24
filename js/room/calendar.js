@@ -14,7 +14,7 @@ import { play } from '../core/sound.js';
 import { emit } from '../core/fx.js';
 import { nearView } from '../core/camera.js';
 import { openCloseup } from '../core/ui.js';
-import { clockNow } from '../core/clock.js';
+import { clockNow, daysToChristmas } from '../core/clock.js';
 import { part } from './room.js';
 
 const W = 'B', U = 112, HT = 150;
@@ -22,14 +22,6 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 const SERIF = 'Georgia, &quot;Times New Roman&quot;, serif';
 
 let P, page, live, statusEl, shown = '', lastCheck = -9, lastStatus = -9;
-
-// Whole days from today to Christmas Day: 0 on the day itself, then next year's.
-export function daysToChristmas(date = clockNow()) {
-  const today = new Date(date.getFullYear(), date.getMonth(), date.getDate());
-  let xmas = new Date(date.getFullYear(), 11, 25);
-  if (today > xmas) xmas = new Date(date.getFullYear() + 1, 11, 25);
-  return Math.round((xmas - today) / 864e5);
-}
 
 // "9 days, 13 hours, 22 minutes and 5 seconds until Christmas morning".
 export function countdownText(now = clockNow()) {

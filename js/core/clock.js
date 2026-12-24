@@ -25,6 +25,14 @@ export const clockNow = () => new Date(realNow().getTime() + store.timeOffset * 
 export const timeIsSet = () => base !== null;
 export const timeChanged = () => store.timeOffset !== 0;
 
+// Whole days from today to Christmas Day: 0 on the day itself, then next year's.
+export function daysToChristmas(date = clockNow()) {
+  const today = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  let xmas = new Date(date.getFullYear(), 11, 25);
+  if (today > xmas) xmas = new Date(date.getFullYear() + 1, 11, 25);
+  return Math.round((xmas - today) / 864e5);
+}
+
 const listeners = [];
 // fn() whenever the game's time is set or put back.
 export function onTimeChange(fn) { listeners.push(fn); }

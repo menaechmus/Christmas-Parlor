@@ -1693,12 +1693,58 @@ body.feasting #ui { visibility: hidden; }
 }
 #splash-msg { margin: 0; min-height: 1.3em; font: italic 0.95rem Georgia, serif; color: var(--ink-dim); }
 #splash.failed .splash-track { display: none; }
+/* Under the title: the progress bar, then the greeting in the same place
+   (greeting.js), with room kept for it so that nothing moves. */
+.splash-foot { display: grid; justify-items: center; min-height: 4.4rem; }
+.splash-foot > * { grid-area: 1 / 1; }
+.splash-load { display: grid; justify-items: center; align-content: start; gap: clamp(10px, 2.4vh, 18px); transition: opacity 0.35s ease; }
+#splash.greeting { cursor: pointer; }
+#splash.greeting .splash-load { opacity: 0; }
+#splash-greet { opacity: 0; transform: translateY(6px); transition: opacity 0.6s ease 0.15s, transform 0.6s ease-out 0.15s; }
+#splash.greeting #splash-greet { opacity: 1; transform: none; }
+#splash-greet p { margin: 0; font: italic clamp(1rem, 3vmin, 1.15rem)/1.35 Georgia, "Times New Roman", serif; color: var(--ink-dim); }
+#splash-greet .big { font: 600 clamp(1.3rem, 5vmin, 1.9rem)/1.25 Georgia, "Times New Roman", serif; color: var(--ink); }
+#splash-greet .big b { font-size: 1.45em; color: var(--gold); }
+/* The pictures for Christmas Eve and Christmas Day, round the tree. */
+.splash-pic { position: relative; display: grid; }
+.splash-pic > .splash-tree { position: relative; }
+.splash-more { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.splash-more, .splash-santa { animation: splash-in 0.7s ease-out both; }
+.splash-santa {
+  --far: min(44vw, 420px);
+  position: absolute;
+  left: 50%;
+  bottom: 84%;
+  width: clamp(190px, 38vmin, 270px);
+  margin-left: calc(clamp(190px, 38vmin, 270px) / -2);
+  transform: translateX(11%);            /* standing still, he is in front of the moon */
+  pointer-events: none;
+  animation: splash-fly 4.9s linear both;
+  will-change: transform;
+}
+.splash-santa svg { display: block; width: 100%; height: auto; overflow: visible; }
+@keyframes splash-in { from { opacity: 0; } }
+@keyframes splash-fly {
+  0% { opacity: 0; transform: translate(var(--far), 14px) rotate(3deg); }
+  12% { opacity: 1; }
+  50% { transform: translate(0, -4px) rotate(0deg); }
+  90% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(-1 * var(--far)), 8px) rotate(-3deg); }
+}
+.splash-spark { position: absolute; width: var(--r); height: var(--r); pointer-events: none; animation: splash-drift 3.6s linear calc(-1 * var(--w)) infinite; }
+.splash-spark svg { display: block; width: 100%; height: 100%; overflow: visible; }
+@keyframes splash-drift {
+  0% { opacity: 0; transform: translateY(-14px) scale(0.5) rotate(0deg); }
+  25% { opacity: 1; }
+  50% { opacity: 0.55; }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(46px) scale(1) rotate(50deg); }
+}
 @media (prefers-reduced-motion: reduce) {
   #splash { transition-duration: 0.2s; }
-  .splash-tree .star, .splash-tree .bauble { animation: none; }
+  .splash-tree .star, .splash-tree .bauble, .splash-santa, .splash-spark { animation: none; }
 }
-.still .splash-tree .star, .still .splash-tree .bauble { animation: none;
-}
+.still .splash-tree .star, .still .splash-tree .bauble, .still .splash-santa, .still .splash-spark { animation: none; }
 
 /* --- the big globe (atlas.js): a scene of its own ---------------------------------- */
 body.touring #stage { display: none; }

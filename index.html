@@ -12,9 +12,10 @@
 <link rel="stylesheet" href="css/style.css?v=1.0">
 </head>
 <body>
-<!-- Covers the page while the room is built; main.js fades it away. -->
+<!-- Covers the page while the room is built; then it tells the days to
+     Christmas (greeting.js) and main.js fades it away. -->
 <div id="splash" role="status" aria-live="polite">
-  <svg class="splash-tree" viewBox="0 0 64 64" aria-hidden="true">
+  <div class="splash-pic"><svg class="splash-tree" viewBox="0 0 64 64" aria-hidden="true">
     <path d="M32 8l14 18h-7l11 14h-7l11 14H10l11-14h-7l11-14h-7z" fill="#2f7a46"/>
     <path d="M32 8l14 18h-7l11 14h-7l11 14H32z" fill="#256338"/>
     <rect x="28" y="54" width="8" height="6" fill="#6b4226"/>
@@ -23,10 +24,12 @@
     <circle class="bauble b2" cx="24" cy="46" r="3" fill="#4cc9f0"/>
     <circle class="bauble b3" cx="41" cy="49" r="3" fill="#e63946"/>
     <path class="star" d="M32 3l2 4.5 5 .5-3.8 3.2 1.2 4.8L32 13.4 27.6 16l1.2-4.8L25 8l5-.5z" fill="#ffd34d"/>
-  </svg>
+  </svg></div>
   <h1 class="splash-title">Christmas Parlor</h1>
-  <div class="splash-track"><div id="splash-bar"></div></div>
-  <p id="splash-msg">Opening the doors…</p>
+  <div class="splash-foot">
+    <div class="splash-load"><div class="splash-track"><div id="splash-bar"></div></div><p id="splash-msg">Opening the doors…</p></div>
+    <div id="splash-greet"></div>
+  </div>
 </div>
 <script>
   // If the parlor can't open, say so rather than leaving the splash up forever.

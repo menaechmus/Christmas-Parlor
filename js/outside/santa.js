@@ -77,6 +77,27 @@ const SLEIGH = `
   <path d="M.7 -22.4q3 -1 5.6 .3" stroke="#f8f8f4" stroke-width="1.3" stroke-linecap="round" fill="none"/>
   <circle cx="10.4" cy="-20.4" r="1.3" fill="#f8f8f4"/>`;
 
+const COATS = [['#7a4e2c', '#c49a6a', '#5c3a22', '#9a7450'], ['#8a5a34', '#d0a874', '#64402a', '#a07a54']];
+const pairArt = i => {
+  const [c1, b1, c2, b2] = COATS[i % 2];
+  return `<g transform="translate(3.2 -3.4) scale(.9)">${reindeer(c2, b2)}</g><g>${reindeer(c1, b1)}</g>`;
+};
+const RUDOLPH = ['#94603a', '#d8b07c', { rudolph: true }];
+
+// The sleigh and its team flying left, as a still picture: `pairs` of reindeer
+// and Rudolph, in design units with the sleigh's runners at 0,0 (greeting.js).
+export function teamArt(pairs) {
+  const at = i => [-(LEAD + GAP * i), -9 - (i % 2) * 1.2];
+  const team = Array.from({ length: pairs + 1 }, (_, i) => {
+    const art = (i < pairs ? pairArt(i) : reindeer(...RUDOLPH))
+      .replaceAll('<g class="lh">', `<g transform="rotate(${i % 2 ? 20 : -24} 4.4 1.6)">`)
+      .replaceAll('<g class="lf">', `<g transform="rotate(${i % 2 ? -14 : 30} -4 1.6)">`);
+    return `<g transform="translate(${at(i)})">${art}</g>`;
+  });
+  const reins = `M-5.4 -13.8${team.map((_, i) => `L${at(i)[0] + 1} ${at(i)[1] - 1.5}`).join('')}`;
+  return `<path d="${reins}" fill="none" stroke="#b98a55" stroke-width=".6"/>${team.join('')}${SLEIGH.replace('<g class="wave">', '<g display="none">')}`;
+}
+
 export function init() {
   const layer = S.world.santa;
   if (!layer) return;
@@ -88,15 +109,13 @@ export function init() {
   for (let i = 0; i < 14; i++) dots.push(g(trailG, {}, `<circle r="3" fill="url(#s-glint)"/>`));
   reins = el('path', { fill: 'none', stroke: '#7a5030', 'stroke-width': 0.5 }, root);
   // The team, from the sleigh outwards, each pair a darker far one and a near one.
-  const COATS = [['#7a4e2c', '#c49a6a', '#5c3a22', '#9a7450'], ['#8a5a34', '#d0a874', '#64402a', '#a07a54']];
   for (let i = 0; i < PAIRS; i++) {
-    const [c1, b1, c2, b2] = COATS[i % 2];
     const pair = g(root);
-    pair.innerHTML = `<g transform="translate(3.2 -3.4) scale(.9)">${reindeer(c2, b2)}</g><g>${reindeer(c1, b1)}</g>`;
+    pair.innerHTML = pairArt(i);
     team.push({ node: pair, at: LEAD + GAP * i, legs: [...pair.querySelectorAll('.lf')], hind: [...pair.querySelectorAll('.lh')], phase: i * 0.9 });
   }
   const rudolph = g(root);
-  rudolph.innerHTML = reindeer('#94603a', '#d8b07c', { rudolph: true });
+  rudolph.innerHTML = reindeer(...RUDOLPH);
   team.push({ node: rudolph, at: LEAD + GAP * PAIRS, legs: [...rudolph.querySelectorAll('.lf')], hind: [...rudolph.querySelectorAll('.lh')], phase: 3.9, glow: rudolph.querySelector('.glow') });
   sleigh = g(root);
   sleigh.innerHTML = SLEIGH;
