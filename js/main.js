@@ -44,7 +44,7 @@ initDecor();
 // leaves the rest of the room working.
 const TOYS = ['./room/tree.js', './room/presents.js', './room/fireplace.js', './room/stockings.js', './room/musicbox.js', './room/nutcrackers.js', './room/clocks.js', './room/train.js', './room/bookcase.js', './room/globe.js', './room/table.js', './room/dog.js', './room/cat.js',
   './room/gingerbread.js', './room/critters.js', './outside/outside.js', './outside/snowman.js', './outside/play.js', './room/teddies.js',
-  './outside/town.js', './outside/santa.js', './outside/postclock.js', './room/painting.js', './outside/pond.js', './outside/scenery.js', './outside/house.js', './outside/gallery.js', './outside/skate.js', './outside/sled.js', './room/calendar.js', './room/piano.js', './room/recital.js', './room/feast.js'];
+  './outside/town.js', './outside/santa.js', './outside/postclock.js', './room/painting.js', './outside/pond.js', './outside/scenery.js', './outside/house.js', './outside/gallery.js', './outside/skate.js', './outside/sled.js', './room/calendar.js', './room/piano.js', './room/recital.js', './room/feast.js', './room/atlas.js'];
 
 // Each SVG is drawn once over a margin wider than the screen and kept on the
 // graphics card; turning just slides it (a CSS transform), so nothing is
@@ -331,6 +331,18 @@ window.__xmas = {
       if (p.get('card') === 'full') k.showFull();
       if (p.get('card') === 'game') { k.startGame(); if (p.get('answer')) k.answer(p.get('answer') === 'right' ? k.game.order[0].id : k.game.options.find(o => o !== k.game.order[0]).id); }
       step(Number(p.get('st') || 0.5));
+    },
+    // The big globe (&country= one chosen, &tab=customs|history|food, &lon=&lat=&zoom= where it's turned;
+    // &card=countries; &flight=1 a practice flight, &st= seconds into it).
+    async atlas(p) {
+      const k = (await import('./room/atlas.js')).atlasApi;
+      k.open(p.get('country') || undefined, { tab: p.get('tab') || undefined });
+      await k.ready();
+      for (let i = 0; i < 25; i++) { step(0.1); await new Promise(res => setTimeout(res, 10)); }
+      if (p.get('lon') != null || p.get('zoom') != null) k.look(Number(p.get('lon') ?? 10), Number(p.get('lat') ?? 38), Number(p.get('zoom') || 1));
+      if (p.get('card')) k.showList();
+      if (p.get('flight')) k.santa();
+      step(Number(p.get('st') || 0.1));
     },
     async book(p) {
       const r = await import('./reader.js');

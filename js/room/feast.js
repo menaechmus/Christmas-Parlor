@@ -36,7 +36,7 @@ const has = (id, bit) => ((store.passport[id] || 0) & bit) > 0;
 const tasted = () => DISHES.filter(d => has(d.id, TASTED)).length;
 
 let root = null, els = {};
-let isOpen = false, busy = false, hintOff = null;
+let isOpen = false, busy = false, hintOff = null, backTo = null;
 let view = 'table';                       // table | dish; and over it, perhaps, a card:
 let over = null;                          // null | passport | game | full
 let cur = null;                           // the dish in front
@@ -184,29 +184,44 @@ function build() {
 }
 
 // --- opening and leaving --------------------------------------------------------------------------------
-// Opens the scene at the table, or with dish `id` in front.
-export function open(id) {
+// Opens the scene at the table, or with dish `id` in front. From another scene
+// (the big globe), `back` is where closing it goes: { label, go }. That scene has
+// faded to black by then, so this one opens at once and fades in.
+export function open(id, back = null) {
   if (isOpen || busy) return false;
   closeCloseup();
   if (!root) build();
+  backTo = back;
+  els.close.title = back?.label ?? 'Back to the parlor';
+  els.close.setAttribute('aria-label', els.close.title);
+  if (back) {
+    els.fade.classList.add('on');
+    show(id);
+    after(0.05, () => els.fade.classList.remove('on'));
+    return true;
+  }
   busy = true;
   document.getElementById('fade')?.classList.add('on');
   after(0.4, () => {
-    isOpen = true;
     busy = false;
-    root.hidden = false;
-    document.body.classList.add('feasting');
-    S.scene = 'feast';
+    show(id);
     document.getElementById('fade')?.classList.remove('on');
-    syncSound();
-    syncPassport();
-    closeOver();
-    if (byId[id]) showDish(id); else showTable();
-    layout();
-    if (!byId[id]) showHint('Tap a dish for its story and recipe', 4.5);
-    play('page', { gain: 0.5 });
   });
   return true;
+}
+
+function show(id) {
+  isOpen = true;
+  root.hidden = false;
+  document.body.classList.add('feasting');
+  S.scene = 'feast';
+  syncSound();
+  syncPassport();
+  closeOver();
+  if (byId[id]) showDish(id); else showTable();
+  layout();
+  if (!byId[id]) showHint('Tap a dish for its story and recipe', 4.5);
+  play('page', { gain: 0.5 });
 }
 
 export function close() {
@@ -224,6 +239,9 @@ export function close() {
     els.fade.classList.remove('on');
     document.body.classList.remove('feasting');
     S.scene = null;
+    const back = backTo;
+    backTo = null;
+    back?.go();
   });
   return true;
 }

@@ -165,10 +165,9 @@ export function openCloseup(def) {
   cam.moveTo(cam.framing(rectOf(def), freeArea(), def.pad ?? 0.06), 0.75, () => def.opened?.());
 }
 
-// Puts the panel at (x, y) on screen, kept wholly in view; null puts it back
+// Puts a panel at (x, y) on screen, kept wholly in view; null puts it back
 // in its usual place (bottom middle, or the side on a short wide screen).
-function placePanel(pos) {
-  const panel = $('panel');
+export function placePanel(pos, panel = $('panel')) {
   if (!pos) {
     for (const k of ['left', 'top', 'right', 'bottom', 'transform']) panel.style[k] = '';
     return;
@@ -179,20 +178,22 @@ function placePanel(pos) {
   Object.assign(panel.style, { left: `${x}px`, top: `${y}px`, right: 'auto', bottom: 'auto', transform: 'none' });
 }
 
-// Drag the panel by its title bar (mouse or touch), or nudge it with the arrow keys.
-function movable(panel, head) {
+// Drag the panel by its title bar (mouse or touch), or nudge it with the arrow
+// keys; moved() is called when it has been.
+export function movable(panel, head, moved) {
   head.addEventListener('pointerdown', e => {
     if (e.target.closest('button') || (e.pointerType === 'mouse' && e.button !== 0)) return;
     const box = panel.getBoundingClientRect();
     const dx = e.clientX - box.left, dy = e.clientY - box.top;
     panel.classList.add('moving');
     try { head.setPointerCapture(e.pointerId); } catch {}
-    const move = ev => placePanel({ x: ev.clientX - dx, y: ev.clientY - dy });
+    const move = ev => placePanel({ x: ev.clientX - dx, y: ev.clientY - dy }, panel);
     const up = () => {
       panel.classList.remove('moving');
       head.removeEventListener('pointermove', move);
       head.removeEventListener('pointerup', up);
       head.removeEventListener('pointercancel', up);
+      moved?.();
     };
     head.addEventListener('pointermove', move);
     head.addEventListener('pointerup', up);
@@ -203,7 +204,8 @@ function movable(panel, head) {
     const step = { ArrowLeft: [-24, 0], ArrowRight: [24, 0], ArrowUp: [0, -24], ArrowDown: [0, 24] }[e.key];
     if (!step) return;
     const box = panel.getBoundingClientRect();
-    placePanel({ x: box.left + step[0], y: box.top + step[1] });
+    placePanel({ x: box.left + step[0], y: box.top + step[1] }, panel);
+    moved?.();
     e.preventDefault();
     e.stopPropagation();   // the arrows move the panel here, not the view
   });

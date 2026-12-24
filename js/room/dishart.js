@@ -1,5 +1,6 @@
 // The pictures for the Christmas table (feast.js): twelve dishes, each drawn
-// whole or part eaten, and their flags. (Cooking them is in cookart.js.)
+// whole or part eaten. (Cooking them is in cookart.js; their flags are in
+// core/flags.js.)
 //
 // Every dish is drawn round (0, 0), the middle of its plate, inside VIEW, and
 // seen from a seat at the table: a round thing `rx` wide is rx * E deep.
@@ -7,6 +8,8 @@
 // (HELPINGS[id] when nobody has touched it).
 
 import { makeRng, clamp, lerp, f1 } from '../core/util.js';
+
+export { flag, FLAG_IDS } from '../core/flags.js';
 
 export const VIEW = '-60 -66 120 92';
 export const E = 0.34;
@@ -445,31 +448,4 @@ export function brandyFlames(t, power = 1) {
   return `<g opacity="${f2(Math.min(1, power * 1.4))}"><ellipse cx="0" cy="-16" rx="50" ry="42" fill="url(#ft-blue)"/>${back}${front}</g>`;
 }
 
-// --- flags ----------------------------------------------------------------------------------------------
-const star = (cx, cy, r, points = 5, inner = 0.4, rot = 0) => {
-  let d = '';
-  for (let i = 0; i < points * 2; i++) {
-    const a = -Math.PI / 2 + rot + (i * Math.PI) / points, q = i % 2 ? r * inner : r;
-    d += `${i ? 'L' : 'M'}${f2(cx + Math.cos(a) * q)} ${f2(cy + Math.sin(a) * q)}`;
-  }
-  return d + 'Z';
-};
-const upright = (a, b, c) => `<path fill="${a}" d="M0 0h10v20H0z"/><path fill="${b}" d="M10 0h10v20H10z"/><path fill="${c}" d="M20 0h10v20H20z"/>`;
-const level = (a, b, c) => `<path fill="${a}" d="M0 0h30v6.7H0z"/><path fill="${b}" d="M0 6.66h30v6.7H0z"/><path fill="${c}" d="M0 13.33h30V20H0z"/>`;
-const FLAGS = {
-  england: '<path fill="#fff" d="M0 0h30v20H0z"/><path d="M0 10h30M15 0v20" stroke="#ce1124" stroke-width="4"/>',
-  france: upright('#0b2f8f', '#fff', '#e0202f'),
-  germany: level('#151515', '#d8121f', '#ffcc1f'),
-  italy: upright('#0a8a42', '#fff', '#cd2230'),
-  mexico: `${upright('#0a6a42', '#fff', '#c81c30')}<path d="M12.2 8.6q2.8 -2.4 5.6 0q-.6 2 -1.8 2.4l1 1.6h-4l1 -1.6q-1.4 -.6 -1.8 -2.4z" fill="#8a5a2a"/><path d="M11.8 12.4q3.2 2.6 6.4 0" stroke="#3a8a3a" stroke-width="1" fill="none"/>`,
-  sweden: '<path fill="#0b5ea8" d="M0 0h30v20H0z"/><path d="M0 10h30M10.6 0v20" stroke="#fecb12" stroke-width="4"/>',
-  poland: '<path fill="#fff" d="M0 0h30v10H0z"/><path fill="#d8143a" d="M0 10h30v10H0z"/>',
-  japan: '<path fill="#fff" d="M0 0h30v20H0z"/><circle cx="15" cy="10" r="6" fill="#c0092f"/>',
-  philippines: `<path fill="#0a3aa8" d="M0 0h30v10H0z"/><path fill="#ce1226" d="M0 10h30v10H0z"/><path fill="#fff" d="M0 0L17.3 10L0 20z"/><circle cx="5.8" cy="10" r="2" fill="#fcd016"/><path d="${star(5.8, 10, 3.8, 8, 0.4)}${star(2, 3.4, 1.2)}${star(2, 16.6, 1.2)}${star(13.8, 10, 1.2)}" fill="#fcd016"/>`,
-  australia: `<path fill="#0b1f6a" d="M0 0h30v20H0z"/><path d="M0 0L15 10M15 0L0 10" stroke="#fff" stroke-width="2"/><path d="M0 0L15 10M15 0L0 10" stroke="#d8142a" stroke-width=".8"/><path d="M7.5 0v10M0 5h15" stroke="#fff" stroke-width="3.2"/><path d="M7.5 0v10M0 5h15" stroke="#d8142a" stroke-width="1.8"/><path d="${star(7.5, 15, 2.8, 7, 0.5)}${star(22.5, 16.8, 1.5, 7, 0.5)}${star(18.8, 9.4, 1.5, 7, 0.5)}${star(22.5, 3.6, 1.5, 7, 0.5)}${star(26.4, 8, 1.5, 7, 0.5)}${star(24.4, 11.6, 0.9)}" fill="#fff"/>`,
-  puertorico: `<path fill="#e01428" d="M0 0h30v20H0z"/><path d="M0 6h30M0 14h30" stroke="#fff" stroke-width="4"/><path fill="#1450c0" d="M0 0L17.3 10L0 20z"/><path d="${star(5.8, 10, 3.9)}" fill="#fff"/>`,
-  ethiopia: `${level('#0a8a34', '#fcdd12', '#d8141f')}<circle cx="15" cy="10" r="5.6" fill="#1546a8"/><path d="${star(15, 10, 4.3)}" fill="none" stroke="#fcdd12" stroke-width=".9"/>`,
-};
-export const FLAG_IDS = Object.keys(FLAGS);
-export const flag = id => `<svg class="ft-flag" viewBox="0 0 30 20" aria-hidden="true" focusable="false">${FLAGS[id]}<rect x=".4" y=".4" width="29.2" height="19.2" fill="none" stroke="#000" stroke-opacity=".22" stroke-width=".8"/></svg>`;
 export const goldStar = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.6l3.1 6.8l7.3 .8l-5.4 5l1.5 7.3L12 17.8l-6.5 3.7L7 14.2l-5.4 -5l7.3 -.8z" fill="#ffcf3e" stroke="#a8741a" stroke-width="1.2" stroke-linejoin="round"/><path d="M12 4.6l2 4.6" stroke="#fff6c8" stroke-width="1.4" stroke-linecap="round"/></svg>';
