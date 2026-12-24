@@ -26,6 +26,7 @@ const DEFAULTS = {
   sledBest: { easy: 0, hard: 0 },   // the best time down each sledding run (seconds; 0: none yet)
   sledCourse: 'easy',          // the run last chosen: easy | hard
   sledRider: 'sled',           // the rider last chosen: sled | toboggan
+  sledSteer: 'finger',         // on a phone, steer the sled by: finger | tilt
   passport: {},                // the Christmas table's dishes: id -> 1 tasted, 2 cooked, 3 both
   feastBest: 0,                // the best score at Guess the country (out of 8)
   timeOffset: 0,               // minutes the game's clock is set off the real time (the bridge clock)
@@ -86,6 +87,7 @@ function clean(raw) {
   if (isObj(raw.sledBest)) for (const k of ['easy', 'hard']) out.sledBest[k] = Math.round(num(raw.sledBest[k], 0, 0, 999) * 100) / 100;
   out.sledCourse = oneOf(raw.sledCourse, ['easy', 'hard'], d.sledCourse);
   out.sledRider = oneOf(raw.sledRider, ['sled', 'toboggan'], d.sledRider);
+  out.sledSteer = oneOf(raw.sledSteer, ['finger', 'tilt'], d.sledSteer);
   out.feastBest = Math.round(num(raw.feastBest, 0, 0, 8));
   if (isObj(raw.passport)) {
     for (const [id, bits] of Object.entries(raw.passport).slice(0, 40)) {

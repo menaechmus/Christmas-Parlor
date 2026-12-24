@@ -922,6 +922,10 @@ body.skating #ui, body.sledding #ui { visibility: hidden; }
 .sl-tile .best { color: #7a1a1e; font-weight: 700; }
 .sl-go { justify-content: center; }
 .sl-start { min-width: 180px; justify-content: center; }
+.sl-steer { display: flex; align-items: center; gap: 6px; }
+.sl-steer[hidden] { display: none; }
+.sl-steer .tool { padding: 8px 14px 8px 8px; gap: 5px; }
+.sl-steer .tool[aria-pressed="true"] { border-color: var(--gold); background: rgba(120, 70, 30, 0.85); }
 .sl-tally { flex-direction: column; gap: 3px; }
 @media (max-width: 560px) {
   #sledrun .rk-hud .ico svg { width: 18px; height: 18px; }
@@ -934,6 +938,16 @@ body.skating #ui, body.sledding #ui { visibility: hidden; }
   .sl-run svg { max-width: 120px; }
   .sl-tile .sub:not(.best) { display: none; }
   .sl-sub { margin: 2px; font-size: 0.85rem; }
+}
+/* A phone on its side: the runs beside the riders, so the whole card shows. */
+@media (max-height: 460px) and (min-width: 560px) {
+  #sledrun .rk-card:has(.sl-pick) { width: min(720px, calc(100% - 24px)); }
+  .sl-pick { display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; }
+  .sl-pick > * { grid-column: 1 / -1; }
+  .sl-pick > :nth-child(1) { grid-area: 1 / 1; }
+  .sl-pick > :nth-child(2) { grid-area: 2 / 1; }
+  .sl-pick > :nth-child(3) { grid-area: 1 / 2; }
+  .sl-pick > :nth-child(4) { grid-area: 2 / 2; }
 }
 
 /* --- at the piano (recital.js): a scene of its own -------------------------------- */

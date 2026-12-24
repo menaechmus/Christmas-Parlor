@@ -5,7 +5,8 @@
 // presents (each takes half a second off). Animals cross the run now and
 // then: a bump only startles them, and they bound away while you spin out.
 // Two runs, each with its own best time; you ride the child's red sled
-// (sharp turns) or the long toboggan (faster, but it swings wide).
+// (sharp turns) or the long toboggan (faster, but it swings wide). Steer with
+// the keys, a finger, or by tilting the phone (core/tilt.js).
 //
 // How it is drawn: the run is laid out in metres (z down the hill, x across)
 // and seen through a camera that follows the sled. The sky, mountains and
@@ -25,6 +26,7 @@ import { store, save } from '../core/store.js';
 import { closeCloseup, ICONS, syncButtons } from '../core/ui.js';
 import { ICON } from '../core/icons.js';
 import { clockNow, onTimeChange } from '../core/clock.js';
+import { listen, unlisten, canTilt, tiltReady, askTilt, setLevel, tiltAngle } from '../core/tilt.js';
 import { refreshSky } from '../core/daylight.js';
 import { yardAction } from './outside.js';
 import { stopThrowing } from './snowballs.js';
@@ -55,6 +57,9 @@ const SLED_R = 0.35;                   // the sled's reach, for bumping into thi
 export const MISS = 3, GIFT = 0.5;     // seconds added for a missed gate, taken off for a present
 const STEER_PX = 90;                   // a finger this far to the side of the sled steers fully
 const STEER_EASE = 10;                 // how fast the steering follows the keys
+// Steering by tilting the phone: tipped `full` degrees steers fully (lower: more sensitive), under `dead` is
+// straight on; `curve` over 1 makes small tilts gentler.
+const TILT = { full: 24, dead: 2, curve: 1.2 };
 // The view: how far ahead anything is drawn, the fade-in at that distance, the nearest drawn.
 const VIEW = 210, FADE = 35, NEAR = 0.6;
 // Sounds: the runners' hiss (level and pitch rise with speed), deep snow, landings.
@@ -76,6 +81,9 @@ let C = null, me = null, run = null, rider = null;
 let countT = 0, lastCount = -1, hintT = 0;
 const keys = { left: false, right: false, down: false };
 let finger = null;
+let tiltRun = false;                   // this run is steered by tilting the phone
+let asking = null, steerNote = '';     // waiting for the player to allow the sensor; why tilt isn't on
+let awake = null;                      // keeps the screen on while there is nothing to touch
 const fx = [], flakes = [], puffs = [];
 const cam = { f: 800, H: 3.4, HOR: 270, W: 1600, s: 1, dpr: 1, back: 7.5, x: 0, y: 3.4, z: -7.5, phi: 0, sp: 0, cp: 1 };
 let ctxFar = null, ctxNear = null, snowGrad = null;
@@ -347,6 +355,9 @@ export function start() {
   stopThrowing();
   if (!root) build();
   loadArt();
+  listen();
+  asking = null;
+  steerNote = '';
   dprCap = ADAPT.steps[0];
   busy = true;
   $('fade').classList.add('on');
@@ -376,6 +387,9 @@ export function exit() {
   els.fade.classList.add('on');
   $('fade').classList.add('on');
   hiss?.stop();
+  unlisten();
+  stayAwake(false);
+  tiltRun = false;
   after(0.4, () => {
     open = false;
     root.hidden = true;
@@ -503,6 +517,11 @@ function portrait(key) {
 const coarse = () => matchMedia('(pointer: coarse)').matches;
 const HOW_TOUCH = 'Hold a finger left or right of the sled to steer · hold below it to brake';
 const HOW_KEYS = 'A and D (or ← →) to steer · S (or ↓) to brake';
+const HOW_TILT = 'Tip the phone left or right to steer · press anywhere to brake';
+const NO_TILT = {
+  denied: 'The phone didn’t allow its motion sensor to be used, so steer with a finger',
+  none: 'The phone’s motion sensor isn’t answering, so steer with a finger',
+};
 
 function showPicker() {
   mode = 'pick';
@@ -510,6 +529,7 @@ function showPicker() {
   setHint('');
   call('');
   card('Go sledding', box => {
+    box.classList.add('sl-pick');
     box.insertAdjacentHTML('beforeend', '<h3 class="sl-sub">Which run?</h3>');
     const runs = document.createElement('div');
     runs.className = 'sl-tiles';
@@ -546,17 +566,86 @@ function showPicker() {
     go.type = 'button';
     go.className = 'tool with-icon sl-start';
     go.innerHTML = `<span class="ico" aria-hidden="true">${ICON.sled}</span><span class="lbl">Start</span>`;
-    go.addEventListener('click', () => { play('click'); begin(); });
-    tools.appendChild(go);
+    go.addEventListener('click', () => { play('click'); launch(); });
+    tools.append(steerChoice(), go);
     box.appendChild(tools);
-    box.insertAdjacentHTML('beforeend', `<p class="rk-how">${coarse() ? HOW_TOUCH : HOW_KEYS}. Missing a gate adds ${MISS} s; each present takes ${GIFT} s off.</p>`);
+    box.insertAdjacentHTML('beforeend', '<p class="rk-how" role="status"></p>');
     if (!Object.keys(ART).length) {
       go.disabled = true;
       go.querySelector('.lbl').textContent = 'Waxing the runners…';
       loadArt().then(() => { if (go.isConnected) { go.disabled = false; go.querySelector('.lbl').textContent = 'Start'; } });
     }
   });
+  syncSteer();
   els.card.querySelector('.sl-start')?.focus();
+}
+
+// Steer by finger or by tilting the phone: only shown on a phone that has the sensor.
+function steerChoice() {
+  const box = document.createElement('div');
+  box.className = 'sl-steer';
+  box.setAttribute('role', 'group');
+  box.setAttribute('aria-label', 'Steer by');
+  box.innerHTML = '<span class="sl-sub" aria-hidden="true">Steer by</span>';
+  for (const [key, label] of [['finger', 'Finger'], ['tilt', 'Tilt']]) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'tool with-icon';
+    b.dataset.steer = key;
+    b.innerHTML = `<span class="ico" aria-hidden="true">${ICON[key]}</span><span class="lbl">${label}</span>`;
+    b.addEventListener('click', () => {
+      play('click');
+      if (key === 'tilt') withTilt(() => setSteer('tilt'));
+      else { asking = null; setSteer('finger'); }
+    });
+    box.appendChild(b);
+  }
+  return box;
+}
+
+const byTilt = () => store.sledSteer === 'tilt' && canTilt();
+
+function setSteer(key, note = '') {
+  store.sledSteer = key;
+  save();
+  steerNote = note;
+  syncSteer();
+}
+
+function syncSteer() {
+  const box = els.card.querySelector('.sl-steer');
+  if (!box) return;
+  box.hidden = !canTilt();
+  for (const b of box.querySelectorAll('button')) b.setAttribute('aria-pressed', String((b.dataset.steer === 'tilt') === byTilt()));
+  els.card.querySelector('.rk-how').textContent = `${steerNote || (byTilt() ? HOW_TILT : coarse() ? HOW_TOUCH : HOW_KEYS)}. Missing a gate adds ${MISS} s; each present takes ${GIFT} s off.`;
+}
+
+// Calls fn once the phone's tilt can be read. An iPhone asks the player first, and only from inside a
+// tap, so this must be called straight from one. If it can't be read, back to steering by finger.
+function withTilt(fn) {
+  if (asking) return;
+  if (tiltReady()) { fn(); return; }
+  const mine = asking = {};
+  askTilt().then(answer => {
+    if (asking !== mine) return;      // given up on: Finger tapped, or the race left
+    asking = null;
+    if (!open || busy || (mode !== 'pick' && mode !== 'over')) return;
+    if (answer === 'ok') { fn(); return; }
+    if (mode === 'over') { setCourse(courseKey, riderKey); showPicker(); }
+    setSteer('finger', NO_TILT[answer]);
+  });
+}
+
+// Start, or Play again.
+function launch() {
+  if (byTilt()) withTilt(() => begin());
+  else if (!asking) begin();
+}
+
+// Keeps the screen from dimming, where the browser can: a run by tilt goes a minute without a touch.
+function stayAwake(on) {
+  awake?.then(lock => lock?.release()).catch(() => {});
+  awake = on && navigator.wakeLock ? navigator.wakeLock.request('screen').catch(() => null) : null;
 }
 
 function syncTiles() {
@@ -577,9 +666,11 @@ export function begin(ck = courseKey, rk = riderKey) {
   mode = 'count';
   countT = 0;
   lastCount = 0;
+  tiltRun = byTilt();
+  if (tiltRun) stayAwake(true);
   call(String(COUNT), 'count');
   play('tick', { gain: 1.4 });
-  setHint(coarse() ? HOW_TOUCH : HOW_KEYS);
+  setHint(tiltRun ? HOW_TILT : coarse() ? HOW_TOUCH : HOW_KEYS);
   syncHud(true);
   return true;
 }
@@ -595,6 +686,7 @@ function stepCount(dt) {
       play('jingle', { gain: 0.6 });
       mode = 'run';
       me.v = PUSH;
+      setLevel();                      // however the phone is held now is straight ahead
     }
   }
 }
@@ -610,6 +702,7 @@ function finish() {
 
 function results() {
   mode = 'over';
+  stayAwake(false);
   hiss?.set(0);
   const R = run, best = store.sledBest[courseKey];
   const isBest = !best || R.final < best;
@@ -638,7 +731,7 @@ function results() {
       b.addEventListener('click', () => { play('click'); fn(); });
       tools.appendChild(b);
     };
-    btn('sl-again', ICON.again, 'Play again', () => begin());
+    btn('sl-again', ICON.again, 'Play again', () => launch());
     btn('sl-change', ICON.gate, 'Change run', () => { setCourse(courseKey, riderKey); showPicker(); });
     btn('sl-done', ICON.sled, 'Done', () => exit());
   });
@@ -664,6 +757,7 @@ function setHint(text) {
 // --- each frame --------------------------------------------------------------------------------------------------------
 function update(t, dt) {
   if (!open || !C) return;
+  if (mode === 'pick' && els.card.querySelector('.sl-steer')?.hidden && canTilt()) syncSteer();   // a first reading, come late
   if (mode === 'count') stepCount(dt);
   if (mode === 'run') run.t += dt;
   if (mode === 'finish') { run.endT += dt; if (run.endT > 1.8) results(); }
@@ -690,16 +784,25 @@ const groundAt = (x, z) => {
   return { y: 0, ramp: null };
 };
 
+// The steering (-1..1) for the phone's tilt: exactly 0 near straight, so the sled eases back down the hill.
+function tiltSteer() {
+  const a = tiltAngle(), u = clamp((Math.abs(a) - TILT.dead) / (TILT.full - TILT.dead), 0, 1);
+  return Math.sign(a) * u ** TILT.curve;
+}
+
 function stepSled(dt, t) {
   const k = me, R = rider;
   const riding = mode === 'run' || mode === 'finish';
   const tan = C.ang(k.z);
-  // Steering: keys, or a finger to the side of the sled.
+  // Steering: keys, or tilting the phone (then a touch anywhere brakes), or a finger to the side of the sled.
   let want = 0, brake = false;
   if (mode === 'run' && k.state === 'ride') {
     want = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
     brake = keys.down;
-    if (!want && finger) {
+    if (tiltRun && tiltReady()) {
+      if (!want) want = tiltSteer();
+      if (finger) brake = true;
+    } else if (!want && finger) {
       const sx = me.sx ?? view.w / 2, sy = me.sy ?? view.h * 0.74;
       want = clamp((finger.x - sx) / STEER_PX, -1, 1);
       if (Math.abs(want) < 0.12) want = 0;
@@ -1711,6 +1814,7 @@ export const sledApi = {
   get open() { return open; }, get busy() { return busy; }, get mode() { return mode; },
   get me() { return me; }, get run() { return run; }, get course() { return C; }, get cam() { return cam; },
   get courseKey() { return courseKey; }, get riderKey() { return riderKey; }, get drawn() { return drawn; },
+  get tiltRun() { return tiltRun; }, get awake() { return !!awake; }, TILT,
   get puffs() { return puffs; }, get dprLevel() { return cam.dpr; },
   ready: () => loadArt(),
   // Puts the sled at z down the run, off the middle by x, heading straight down at speed v.
