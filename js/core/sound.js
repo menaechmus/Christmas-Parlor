@@ -492,9 +492,10 @@ function placeOf(x, y) {
   return { pan, level: clamp(1 - off / 1400, 0.15, 1) };
 }
 
-// Plays an effect. opts: { x, y } where it happens; gain: extra level;
-// delay: seconds from now.
-export function play(name, { x, y, gain = 1, delay = 0 } = {}) {
+// Plays an effect. place: { x, y } where it happens. opts: gain, an extra
+// level; delay, seconds from now. The two can also be given as one object.
+export function play(name, place = {}, opts = {}) {
+  const { x, y, gain = 1, delay = 0 } = { ...place, ...opts };
   if (muted || !ctx || (ctx.state !== 'running' && !waking) || !EFFECTS[name]) return;
   played[name] = (played[name] || 0) + 1;
   try {
