@@ -20,8 +20,16 @@ class Camera {
     this.busy = null;              // a running move
     this.home = null;              // where a close-up returns to
     this.loose = false;            // during a close-up: no bounds
+    // While a panel stands over a view that still moves (a close-up that
+    // `roams`, ui.js): the px it and the top bar cover ({ top, right, bottom }),
+    // the part to keep to ({ x0, x1 }) and the width that must fit (w).
+    this.edges = null;
   }
-  get minS() { return view.h / (this.b.y1 - this.b.y0); }
+  get minS() {
+    const e = this.edges, h = this.b.y1 - this.b.y0;
+    return e ? Math.min((view.h - e.top - e.bottom) / h, (view.w - e.right) / e.w) : view.h / h;
+  }
+  get maxS() { return this.maxZoom * (this.edges ? view.h / (this.b.y1 - this.b.y0) : this.minS); }
   get w() { return view.w / this.s; }
   get h() { return view.h / this.s; }
   get cx() { return this.x + this.w / 2; }
@@ -32,8 +40,14 @@ class Camera {
 
   clampToBounds() {
     if (this.loose) return;
-    const { x0, x1, y0, y1 } = this.b;
-    this.s = clamp(this.s, this.minS, this.minS * this.maxZoom);
+    this.s = clamp(this.s, this.minS, this.maxS);
+    let { x0, x1, y0, y1 } = this.b;
+    if (this.edges) {
+      // Far enough past the ends for all of it to come clear of what covers the view.
+      const e = this.edges;
+      x0 = e.x0; x1 = e.x1 + e.right / this.s;
+      y0 -= e.top / this.s; y1 += e.bottom / this.s;
+    }
     if (this.wrap) {
       // Keep the centre between corner DA and the next time round.
       if (!this.busy) {
@@ -45,6 +59,13 @@ class Camera {
       this.x = this.w >= x1 - x0 ? (x0 + x1 - this.w) / 2 : clamp(this.x, x0, x1 - this.w);
     }
     this.y = this.h >= y1 - y0 ? (y0 + y1 - this.h) / 2 : clamp(this.y, y0, y1 - this.h);
+  }
+
+  // `target` ({ x, y, s }) moved to the nearest the bounds allow.
+  within(target) {
+    const probe = Object.assign(Object.create(Object.getPrototypeOf(this)), this, target, { loose: false, busy: null });
+    probe.clampToBounds();
+    return { x: probe.x, y: probe.y, s: probe.s };
   }
 
   fit(cx = this.cx) {

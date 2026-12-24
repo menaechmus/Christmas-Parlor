@@ -44,7 +44,7 @@ initDecor();
 // leaves the rest of the room working.
 const TOYS = ['./room/tree.js', './room/presents.js', './room/fireplace.js', './room/stockings.js', './room/musicbox.js', './room/nutcrackers.js', './room/clocks.js', './room/train.js', './room/bookcase.js', './room/globe.js', './room/table.js', './room/dog.js', './room/cat.js',
   './room/gingerbread.js', './room/critters.js', './outside/outside.js', './outside/snowman.js', './outside/play.js', './room/teddies.js',
-  './outside/town.js', './outside/santa.js', './outside/postclock.js', './room/painting.js', './outside/pond.js', './outside/scenery.js', './outside/house.js', './outside/snowballs.js', './outside/gallery.js', './outside/skate.js', './outside/sled.js', './room/calendar.js', './room/piano.js', './room/recital.js', './room/feast.js', './room/atlas.js'];
+  './outside/town.js', './outside/santa.js', './outside/postclock.js', './room/painting.js', './outside/pond.js', './outside/scenery.js', './outside/house.js', './outside/yarddecor.js', './outside/snowballs.js', './outside/decorate.js', './outside/gallery.js', './outside/skate.js', './outside/sled.js', './room/calendar.js', './room/piano.js', './room/recital.js', './room/feast.js', './room/atlas.js'];
 
 // Each SVG is drawn once over a margin wider than the screen and kept on the
 // graphics card; turning just slides it (a CSS transform), so nothing is
@@ -278,6 +278,46 @@ window.__xmas = {
         step(Number(p.get('gap') || 0.6));
       }
       step(st);
+    },
+    // Decorating the house (&tab=lights|trim|inflatables|path|show; &full=1 everything up; &put=santa:-820,690;... stood there;
+    // &line=caneRed the path lined; &hang=ridge=icicles:blue;... ; &trim=doorway=garland:gold;... ; &blink=; &off=1 unplugged;
+    // &show=light|dance (&carol=) or picture, &st= seconds in; &open=0 leaves the tray closed; &x=&s= where the view is).
+    async decorate(p) {
+      await this.outside();
+      const { decorApi: d } = await import('./outside/yarddecor.js');
+      const { decorateApi: k } = await import('./outside/decorate.js');
+      const pairs = v => (v || '').split(';').filter(Boolean).map(o => o.split(/[=:](.*)/s));
+      if (p.get('full')) {
+        const { SPOTS } = await import('./outside/house.js');
+        const { trimKinds } = await import('./outside/decorart.js');
+        const L = ['bulbs:multi', 'fairy:warm', 'icicles:blue', 'stars:candy'];
+        let i = 0;
+        for (const s of SPOTS.values()) {
+          if (s.type === 'lights') d.hangLights(s.id, s.id === 'eave' || s.id === 'porch' ? 'icicles:blue' : /bush|birch|pine|post/.test(s.id) ? 'fairy:warm' : L[i++ % 4]);
+          else if (s.type === 'trim') d.hangTrim(s.id, `${trimKinds(s)[0]}:${['red', 'gold', 'plaid'][s.id.length % 3]}`);
+        }
+        for (const [a, x, y] of [['santa', -860, 690], ['snowman', -780, 676], ['bear', -620, 702], ['penguin', -560, 704], ['ginger', -330, 700], ['reindeer', -230, 694], ['globe', -40, 640], ['train', 60, 706], ['dino', 330, 702], ['arch', 560, 640], ['sleigh', -470, 300], ['legs', 0, 0]]) { const to = d.settle(a, x, y); d.stand(a, to.x, to.y, { up: 1 }); }
+        d.linePath('caneRed');
+      }
+      for (const [id, what] of pairs(p.get('hang'))) d.hangLights(id, what);
+      for (const [id, what] of pairs(p.get('trim'))) d.hangTrim(id, what);
+      for (const [a, at] of pairs(p.get('put'))) { const [x, y] = at.split(',').map(Number), to = d.settle(a, x, y); d.stand(a, to.x, to.y, { up: 1 }); }
+      if (p.get('line')) d.linePath(p.get('line'));
+      if (p.get('blink')) d.decor.blink = p.get('blink');
+      if (p.get('off')) { d.decor.on = false; step(2.5); }
+      if (p.get('open') !== '0') {
+        document.querySelector('#yardbar [data-act="decorate"]').click();
+        for (let i = 0; i < 12; i++) { step(0.1); await new Promise(r => setTimeout(r, 20)); }
+        if (p.get('tab')) { document.querySelector(`#panel [data-tab="${p.get('tab')}"]`).click(); step(0.8); }
+        const show = p.get('show');
+        if (show === 'light') (await import('./outside/show.js')).lightUp();
+        if (show === 'dance') (await import('./outside/show.js')).dance(Number(p.get('carol') || 0));
+        if (show === 'picture') await (await import('./outside/snapshot.js')).takePicture();
+        if (k.held) step(0.1);
+      }
+      if (p.get('s')) yardCam.s = Number(p.get('s'));
+      if (p.get('x')) { yardCam.x = Number(p.get('x')); yardCam.clampToBounds(); }
+      step(Number(p.get('st') || 0.5));
     },
     // Skating on the pond (&who=red|blue; &trick=spin|split|star|tuck, &st= seconds into it;
     // &x=&z= where on the ice, &th= facing in degrees; &fall=1 sits them down; &pick=0 stays at the picker).

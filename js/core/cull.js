@@ -16,10 +16,19 @@ let turn = 0, last = '', moved = true;
 // little (things that fly or slide about stay in layers that aren't culled).
 export function cullable(nodes, layer) {
   for (const node of nodes) {
+    if (items.some(it => it.node === node)) continue;
     const it = { node, layer, x0: 0, x1: 0, known: false, hidden: false };
     items.push(it);
     measure(it);
   }
+}
+
+// Leaves a part out again: it is gone, or being moved about. It shows meanwhile.
+export function uncull(node) {
+  const i = items.findIndex(it => it.node === node);
+  if (i < 0) return;
+  if (items[i].hidden) node.style.visibility = '';
+  items.splice(i, 1);
 }
 
 // Measures a part: its left and right in its layer's own x (before the

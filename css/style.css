@@ -489,19 +489,19 @@ body.throwing #stage { cursor: crosshair; }
 #panel.tiny .finds-foot { min-height: 36px; margin-top: 4px; }
 @media (max-width: 660px) { .find-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-height: 520px) and (orientation: landscape) { #panel.finds { width: min(560px, 66vw); } }
-/* Too narrow for the full words in one row (about 855px): one word each. */
-@media (max-width: 880px) {
+/* Too narrow for the full words in one row (about 1065px): one word each. */
+@media (max-width: 1080px) {
   #yardbar { flex-wrap: nowrap; }
   #yardbar .more { display: none; }
   #yardbar .lbl { text-transform: capitalize; white-space: nowrap; }
 }
-/* A phone held upright: five small tiles, the picture above its word. */
-@media (max-width: 660px) {
+/* A phone held upright: six small tiles, the picture above its word. */
+@media (max-width: 780px) {
   #yardbar {
     display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
     gap: 5px;
-    width: min(420px, calc(100% - 16px));
+    width: min(460px, calc(100% - 16px));
     max-width: none;
   }
   #yardbar .tool {
@@ -513,7 +513,11 @@ body.throwing #stage { cursor: crosshair; }
     border-radius: 14px;
   }
   #yardbar .tool .ico svg { width: 24px; height: 24px; }
-  #yardbar .tool .lbl { font-size: 0.7rem; line-height: 1.15; }
+  #yardbar .tool .lbl { font-size: 0.68rem; line-height: 1.15; }
+}
+@media (max-width: 380px) {
+  #yardbar { gap: 3px; width: calc(100% - 8px); }
+  #yardbar .tool .lbl { font-size: 0.6rem; letter-spacing: -0.01em; }
 }
 
 /* --- sheet music: the notes and words light up as the piano plays them ---------- */
@@ -1969,3 +1973,96 @@ body.touring #ui { visibility: hidden; }
 .tall.narrow .at-tile .ft-flag { width: 48px; height: 32px; }
 .at-fade { position: absolute; inset: 0; background: #05060f; opacity: 0; pointer-events: none; transition: opacity 0.3s; z-index: 5; }
 .at-fade.on { opacity: 1; }
+
+/* --- decorating the house (decorate.js, show.js, snapshot.js) ---------------------- */
+#panel.decor .tip { flex-basis: 100%; margin: 0 0 4px; }
+#panel.decor .pane { column-gap: 18px; }
+/* Its five tabs: the picture above its name, so the names fit. */
+#panel.decor .tab { flex-direction: column; gap: 1px; padding: 3px 2px 4px; font-size: 0.72rem; }
+#panel.decor .tab .ico svg { width: 34px; height: 26px; }
+/* Small picture tiles, six to a row, for colors and ways of blinking. */
+#panel.decor .row { flex: 1 1 100%; }
+.choices.small { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 5px; }
+#panel.decor .choices.small .choice.tile { width: auto; min-width: 0; min-height: 0; padding: 3px 1px 4px; gap: 2px; }
+#panel.decor .choices.small .choice.tile .ico { width: 100%; max-width: 54px; height: 28px; border-radius: 8px; }
+#panel.decor .choices.small .choice.tile .ico svg { width: 100%; height: 26px; }
+#panel.decor .choices.small .choice.tile .lbl { font-size: 0.62rem; line-height: 1.1; }
+/* What can be dragged out: a picture with its name. */
+#panel.decor .palette.named { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+#panel.decor .palette.named .item { width: auto; height: auto; min-height: 84px; padding: 5px 1px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 2px; color: var(--ink); }
+#panel.decor .palette.named .item svg { width: 90%; height: 58px; }
+.palette.named .item .lbl { font-size: 0.68rem; line-height: 1.1; pointer-events: none; }
+.palette.named .item[aria-pressed="true"] { border-color: var(--gold); background: rgba(120, 70, 30, 0.55); }
+#panel.decor.compact .palette.named .item { min-height: 68px; }
+#panel.decor.compact .palette.named .item svg { height: 44px; }
+#panel.decor.tiny .palette.named .item { min-height: 56px; padding: 3px 1px; }
+#panel.decor.tiny .palette.named .item svg { height: 34px; }
+#panel.decor.tiny .palette.named .item .lbl { font-size: 0.62rem; }
+#panel.decor.tiny .choices.small .choice.tile .ico { height: 22px; }
+#panel.decor.tiny .choices.small .choice.tile .ico svg { height: 20px; }
+#panel.decor.bare .palette.named .item { min-height: 46px; }
+#panel.decor.bare .palette.named .item svg { height: 28px; }
+#panel.decor.binning { transition: border-color 0.15s, box-shadow 0.15s; }
+#panel.decor.over { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(232, 196, 106, 0.45), 0 6px 30px rgba(0, 0, 0, 0.5); }
+#panel.decor.over .panel-body { opacity: 0.35; }
+#panel.decor.over::after { content: "Drop it here to put it away"; position: absolute; left: 12px; right: 12px; top: 55%; text-align: center; font: 600 1.05rem Georgia, serif; color: var(--gold); pointer-events: none; }
+#panel.decor .tools.first { flex-basis: 100%; margin-top: 2px; }
+#panel.decor .tool.big { font: 700 1.1rem Georgia, serif; border-color: var(--gold); background: linear-gradient(#a3262f, #7e1822); }
+#panel.decor .carol { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 8px; flex-basis: 100%; }
+#panel.decor .carol .name { flex: 0 1 13.4em; text-align: center; font: 600 0.95rem Georgia, serif; color: var(--ink); }
+#panel.decor .carol .arrow { width: 38px; height: 38px; padding: 7px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--panel-edge); background: rgba(255, 255, 255, 0.08); color: var(--ink); cursor: pointer; }
+#panel.decor .carol .arrow svg { width: 22px; height: 22px; }
+#panel.decor .carol .arrow:focus-visible { outline: 3px solid var(--gold); }
+/* On a phone, as short a tray as will do: the house needs the room. */
+@media (max-width: 660px), (max-height: 520px) {
+  #panel.decor { padding: 8px 10px 10px; }
+  #panel.decor .panel-head { margin-bottom: 4px; }
+  #panel.decor .panel-tabs { margin-bottom: 6px; padding-bottom: 6px; gap: 4px; }
+  #panel.decor h3 { display: none; }
+  #panel.decor .tip { font-size: 0.8rem; margin: 0 0 3px; }
+  #panel.decor .palette.named { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+  #panel.decor .palette.named .item { min-height: 62px; border-radius: 10px; }
+  #panel.decor .palette.named .item svg { height: 40px; }
+  #panel.decor .palette.named .item .lbl { font-size: 0.6rem; }
+  #panel.decor .tool { min-height: 40px; padding: 5px 11px 5px 8px; font-size: 0.86rem; gap: 6px; }
+  #panel.decor .tool .ico svg { width: 22px; height: 22px; }
+  #panel.decor .tool.big { font-size: 1rem; }
+  #panel.decor .tools, #panel.decor .carol { gap: 6px; margin-top: 6px; }
+  #panel.decor .tools:not(.first) { flex-wrap: nowrap; }
+  #panel.decor .tools:not(.first) .tool { flex: 0 1 auto; font-size: 0.8rem; line-height: 1.1; padding: 4px 9px 4px 6px; gap: 4px; white-space: normal; text-align: left; }
+  #panel.decor .carol { flex-wrap: nowrap; }
+  #panel.decor .carol .name { flex: 1 1 0; font-size: 0.86rem; line-height: 1.15; }
+  #panel.decor .carol .arrow { width: 34px; height: 34px; flex: none; }
+  #panel.decor .choices { padding-bottom: 5px; }
+  #panel.decor .row:not(:first-of-type) .choices { padding-top: 0; }
+}
+@media (max-height: 520px) { #panel.decor.bare .palette.named .item { min-height: 62px; } #panel.decor.bare .palette.named .item svg { height: 40px; } }
+@media (max-width: 480px) { #panel.decor .choices:not(.small) .choice.tile { min-height: 62px; } #panel.decor .choices:not(.small) .choice.tile .ico { height: 38px; } #panel.decor .choices:not(.small) .choice.tile .ico svg { height: 36px; } }
+/* On a wide screen the tray stands at the side, clear of the house. */
+@media (min-width: 900px) and (min-height: 521px) and (orientation: landscape) {
+  #panel.decor { left: auto; right: calc(10px + env(safe-area-inset-right)); transform: none; bottom: auto; top: calc(var(--top) + 54px); width: 372px; max-height: calc(100vh - var(--top) - 70px); }
+}
+body.decorating #stage .decor-item { cursor: grab; }
+/* While a show runs. */
+#showcall { position: absolute; left: 0; right: 0; top: 30%; text-align: center; pointer-events: none; opacity: 0; font: 700 clamp(2rem, 7vw, 4.4rem) Georgia, serif; color: #ffe9b0; text-shadow: 0 3px 0 #7e1822, 0 6px 26px rgba(0, 0, 0, 0.75); }
+#showcall.on { opacity: 1; animation: callpop 0.45s ease-out; }
+#showcall.count { font-size: clamp(5rem, 22vh, 11rem); }
+@keyframes callpop { 0% { opacity: 0; transform: scale(1.7); } 60% { opacity: 1; transform: scale(0.94); } 100% { transform: scale(1); } }
+#showpill { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(14px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 10px; padding: 5px 6px 5px 14px; border-radius: 999px; background: var(--panel); border: 1px solid var(--panel-edge); font-weight: 600; white-space: nowrap; }
+#showpill[hidden] { display: none; }
+#showpill .ico svg { width: 24px; height: 24px; display: block; }
+#showpill .tool { min-height: 40px; }
+#flash { position: fixed; inset: 0; background: #fff; pointer-events: none; animation: flash 0.7s ease-out forwards; }
+@keyframes flash { from { opacity: 0.9; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { #showcall.on { animation: none; } #flash { opacity: 0.25; } }
+/* The picture, on its card. */
+dialog#snap { width: min(860px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 12px 14px 14px; border: 1px solid var(--panel-edge); border-radius: 18px; background: #2a181d; color: var(--ink); overflow: hidden; }
+dialog#snap[open] { display: flex; flex-direction: column; }
+dialog#snap::backdrop { background: rgba(5, 3, 10, 0.6); }
+#snap .snap-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+#snap h2 { flex: 1; margin: 0; font: 600 1.15rem Georgia, serif; color: var(--gold); }
+#snap .panel-close { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--panel-edge); background: rgba(255, 255, 255, 0.08); color: var(--ink); cursor: pointer; }
+#snap .panel-close svg { width: 18px; height: 18px; }
+#snap img { display: block; flex: none; width: min(100%, calc((100dvh - 170px) * 16 / 9)); height: auto; aspect-ratio: 16 / 9; margin: 0 auto; border-radius: 8px; }
+#snap .tools { flex: none; justify-content: center; }
+#snap a.tool { text-decoration: none; }

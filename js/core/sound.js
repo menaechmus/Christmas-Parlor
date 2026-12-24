@@ -124,6 +124,42 @@ function slurp(c, out, at, { length = 0.6, f0 = 480, f1 = 1700, gain = 0.1, blip
   }
 }
 
+// A small crowd outdoors: people calling "yay!" (each a voice through the two
+// resonances of an open mouth, rising and then falling off), a roar of breath
+// under them, a patter of mittened clapping and a whistle or two.
+function cheer(c, out, at, level) {
+  for (let i = 0; i < 11; i++) {
+    const t = at + Math.random() * 0.35, length = 1.3 + Math.random() * 0.9, f = (i % 3 ? 210 : 130) * (0.85 + Math.random() * 0.75);
+    const osc = c.createOscillator(), env = c.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(f, t);
+    osc.frequency.linearRampToValueAtTime(f * 1.5, t + length * 0.3);
+    osc.frequency.linearRampToValueAtTime(f * 1.05, t + length);
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.exponentialRampToValueAtTime(level * (0.5 + Math.random() * 0.5), t + 0.12);
+    env.gain.setValueAtTime(level * 0.6, t + length * 0.55);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + length);
+    for (const [from, to, amp] of [[480, 740, 1], [2100, 1500, 0.4]]) {        // "yeah": the mouth opening
+      const mouth = c.createBiquadFilter(), part = c.createGain();
+      mouth.type = 'bandpass';
+      mouth.Q.value = 5;
+      mouth.frequency.setValueAtTime(from, t);
+      mouth.frequency.linearRampToValueAtTime(to, t + length * 0.35);
+      part.gain.value = amp;
+      osc.connect(mouth).connect(part).connect(env);
+    }
+    env.connect(out);
+    osc.start(t);
+    osc.stop(t + length + 0.05);
+  }
+  burst(c, out, at, { length: 2.4, pitch: 900, sweep: 0.8, gain: level * 0.5, q: 0.5, attack: 0.4 });
+  for (let i = 0; i < 46; i++) burst(c, out, at + 0.3 + Math.random() * 2.3, { length: 0.03, pitch: 900 + Math.random() * 700, gain: level * (0.25 + Math.random() * 0.35), q: 1.4, attack: 0.002 });
+  for (const t of [0.5, 1.15]) {
+    tone(c, out, at + t, { length: 0.26, pitch: 1500, glide: 1.7, gain: level * 0.22, attack: 0.03 });
+    tone(c, out, at + t + 0.26, { length: 0.34, pitch: 2500, glide: 0.62, gain: level * 0.22, attack: 0.02 });
+  }
+}
+
 // --- the one recorded sound: sleigh bells ----------------------------------------
 // "Bells of Santa Claus #2" by Joseph Sardin (BigSoundBank.com, CC0), six
 // seconds cut from its steady trot (dev/mp3cut.py). It plays a little slower
@@ -167,6 +203,8 @@ function bellsFrom(c, out, at, { length, gain = BELLS.gain, swell = false }) {
 const BLADE = { length: 0.2, pitch: 4200, gain: 0.05 };
 
 // The kitchen at the Christmas table (feast.js): how loud each one is, and the oven timer's note (Hz).
+// How loud each of the decorating sounds is.
+export const DECOR = { plug: 0.11, inflate: 0.05, cheer: 0.09, shutter: 0.12 };
 const KITCHEN = { stir: 0.09, knock: 0.05, sizzle: 0.035, spit: 0.05, ding: 0.07, note: 2093 };
 
 const EFFECTS = {
@@ -355,6 +393,21 @@ const EFFECTS = {
   icicles(c, o, at) {
     burst(c, o, at, { length: 0.03, pitch: 3200, gain: 0.12, q: 1.5 });
     for (let i = 0; i < 7; i++) bell(c, o, at + 0.02 + i * 0.05 + Math.random() * 0.03, 3100 - i * 190 + Math.random() * 400, { length: 0.35, gain: 0.03, bright: 0.5 });
+  },
+  // Decorating the house: the switch thrown, a blower filling an inflatable, the crowd at the switch-on, a camera.
+  plug(c, o, at) {
+    burst(c, o, at, { length: 0.05, pitch: 1500, sweep: 0.5, gain: DECOR.plug, q: 1 });
+    tone(c, o, at, { length: 0.16, pitch: 150, glide: 0.5, gain: DECOR.plug * 1.3, wave: 'triangle', attack: 0.003 });
+    tone(c, o, at + 0.05, { length: 0.5, pitch: 120, gain: DECOR.plug * 0.25, wave: 'sawtooth', attack: 0.04 });
+  },
+  inflate(c, o, at) {
+    burst(c, o, at, { length: 2.3, pitch: 520, sweep: 1.9, gain: DECOR.inflate, q: 0.8, attack: 0.5 });
+    tone(c, o, at, { length: 2.2, pitch: 88, glide: 1.6, gain: DECOR.inflate * 0.55, wave: 'sawtooth', attack: 0.5, vibrato: [23, 0.02] });
+  },
+  cheer(c, o, at) { cheer(c, o, at, DECOR.cheer); },
+  shutter(c, o, at) {
+    burst(c, o, at, { length: 0.03, pitch: 3400, sweep: 0.6, gain: DECOR.shutter, q: 1.2, attack: 0.001 });
+    burst(c, o, at + 0.09, { length: 0.05, pitch: 2100, sweep: 0.5, gain: DECOR.shutter, q: 1, attack: 0.001 });
   },
   throw(c, o, at) {
     burst(c, o, at, { length: 0.2, pitch: 800, sweep: 2, gain: 0.05, q: 1.5 });

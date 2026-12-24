@@ -1,9 +1,9 @@
 // The front of the house, seen from the yard: a log cabin with a snowy shake
 // roof and a fieldstone chimney on its gable end (the fireplace wall), a
-// porch across the front with garland and red bows on its rails, a carriage
-// lantern each side of the red door, and strings of lights along the eaves
-// that twinkle with the tree's lights inside (the mode and colours chosen at
-// the tree: room/lights.js). Through the windows, the parlor: its striped
+// porch across the front, and a carriage lantern each side of the red door.
+// Its lights, garlands, bows and wreaths are yours to change: this module
+// only marks the places they go (SPOTS), each an empty group at its proper
+// depth; yarddecor.js fills them. Through the windows, the parlor: its striped
 // wallpaper, red curtains and wreaths, the tree in the right-hand window and
 // a candle in the left. They go dim when the parlor's lamps are turned off
 // (the lamp button), all but the tree's lights and the candle. A path is shoveled from the steps across the yard to
@@ -28,7 +28,7 @@ import { store } from '../core/store.js';
 import { level, SCHEMES, lightsPower } from '../room/lights.js';
 import { goInside } from './outside.js';
 import { smokeIn, sway } from '../core/ambient.js';
-import { plantIn } from './scenery.js';
+import { plantIn, intoFront } from './scenery.js';
 
 const SNOW = '#eef3fd';
 const XL = -700, XR = -200;          // the front wall's ends
@@ -63,21 +63,45 @@ const dot = (x, y, r) => `M${f1(x - r)} ${f1(y)}a${f1(r)} ${f1(r)} 0 1 0 ${f1(2 
 const art = makeRng(1712);
 const ar = (a, b) => a + art() * (b - a);
 
-export const bulbs = [];      // { lit, index, seed, level }
+export const bulbs = [];      // the lights of the tree in the window: { lit, index, seed, level }
 const flames = [];            // the lanterns and the candle: { glow, flame, r, seed, cx, cy }
-let house = null, front = null, door = null, lastKey = '';
+let house = null, door = null, lastKey = '';
+
+// The places decorations hang, in the order they are drawn: { id, label,
+// node, type }. For 'lights', the string goes along `runs` (polylines), a
+// bulb every `gap`; `first` starts its colours off; `k` scales the bulbs; `up`
+// stands them upright; `area` ([x0, y0, x1, y1]) is what a tap on it may hit. For 'trim': `line` is a garland's ends ([x0, y0, x1, y1,
+// sag] each) and `wind` one wound round a post or a frame (a polyline); at x, y hang
+// a wreath of radius r or a bow k times full size. All in yard units, but
+// for the side window's (its own sheared ones: `seen` is where it shows), and
+// `dy` moves the group of one that rides on a tree, whose art has its foot at 0.
+export const SPOTS = new Map();
+function spot(id, label, type, parent, geometry) {
+  const node = g(parent, { class: `spot ${type}`, transform: geometry.dy ? `translate(0 ${geometry.dy})` : null });
+  SPOTS.set(id, { id, label, type, ...geometry, node });
+}
+// Lights going round a post or a stack: slanting runs across its face(s), every `step` up from y0 to y1.
+const wound = (y0, y1, step, run) => {
+  const runs = [];
+  for (let y = y0; y > y1; y -= step) runs.push(run(y));
+  return runs;
+};
 // The parlor seen through the glass goes dim with the lamps off: a tint over
 // every view in, and a glow round the tree in the window.
 const DARK = '#120e2c';
 const darks = [];
 let dark = -1, treeGlow = null, lampGlow = null;
+export let onRoofLayer = null;       // where yarddecor.js puts what stands on the roof
 let slides = null, falls = null;     // where the snow slides on the roof, and where it (and icicles) fall, in front of the porch
 let porchIce = null;                 // the porch's icicles: { node, y, pieces: [{ x, w, l, gone }] }
 
 export function init() {
   if (!S.world.house || !S.worldSvg) return;
   defs();
-  house = g(S.world.house, { class: 'house-front yard-only' });
+  // Among the yard's pines, in order of where things stand (scenery.js): what
+  // stands beside the house may be as far back as the end of its gable.
+  house = g(null, { class: 'house-front yard-only' });
+  intoFront(house, 590);
   sideWall();
   soffits();
   backRake();
@@ -86,6 +110,12 @@ export function init() {
   for (const w of WINS) frontWindow(w);
   frontDoor();
   porchShade();
+  for (const w of WINS) {
+    const { x0, x1 } = w, { top, sill } = WIN;
+    spot(`${w.side}Window`, `the ${w.side}-hand window`, 'lights', house, { area: [x0, top, x1, sill], runs: [[[x0 - 7, sill + 1], [x0 - 7, top - 7], [x1 + 7, top - 7], [x1 + 7, sill + 1]]], gap: 12, first: 0, k: 0.75 });
+  }
+  spot('door', 'the front door', 'lights', house, { area: [DOOR.x0, DOOR.top, DOOR.x1, FLOOR], runs: [[[DOOR.x0 - 8, FLOOR - 6], [DOOR.x0 - 8, DOOR.top - 8], [DOOR.x1 + 8, DOOR.top - 8], [DOOR.x1 + 8, FLOOR - 6]]], gap: 12, first: 0, k: 0.75 });
+  spot('doorway', 'the front door', 'trim', house, { wind: [[DOOR.x0 - 7, FLOOR - 3], [DOOR.x0 - 7, DOOR.top - 8], [DOOR.x1 + 7, DOOR.top - 8], [DOOR.x1 + 7, FLOOR - 3]], width: 6 });
   for (const x of [DOOR.x0 - 12, DOOR.x1 + 12]) lantern(x, 490);
   // The porch, then the main roof's eave and its lights in front of the porch
   // roof's back edge, then the little gable over the steps in front of both.
@@ -94,11 +124,9 @@ export function init() {
   mainRoof();
   crossGable();
   falls = g(house, { class: 'house-falls' });
-  // In front of the house: the drift along the porch, the shrubs, the shovel.
-  front = g(S.world.house, { class: 'house-yard yard-only' });
   aroundTheHouse();
   shoveledPath(S.world.yard);
-  hit(door, { label: 'Front door: go inside', size: 60, tap: () => { if (S.mode === 'outside') goInside(); } });
+  hit(door, { label: 'Front door: go inside', size: 60, tap: () => { if (S.mode === 'outside' && !S.focus) goInside(); } });
   S.houseDoor = { x: DOOR.x0, y: DOOR.top, w: DOOR.x1 - DOOR.x0, h: FLOOR - DOOR.top };
   onFrame(update, 21);
 }
@@ -140,14 +168,15 @@ function sideWall() {
     <rect x="48" y="-304" width="14" height="20" fill="none" stroke="#3e2a1e" stroke-width="2.6"/>
     <rect x="17.6" y="-182" width="16.5" height="107" fill="url(#cabin-room)"/>
     <path d="M18 -182h4l-1 60l1 47h-4zM33.7 -182h-4l1 60l-1 47h4z" fill="#a3202e"/>
-    <ellipse cx="25.8" cy="-150" rx="4.6" ry="10" fill="none" stroke="#245b30" stroke-width="3.4"/>
-    <path d="M25.8 -182v22M23.6 -139l2.2 -2l2.2 2l-1 4l-1.2 -2l-1.2 2z" stroke="#b3202a" stroke-width="1" fill="#c4202e"/>
+    <g class="side-wreath"></g>
     <rect class="house-dark" x="17.6" y="-182" width="16.5" height="107" fill="${DARK}" opacity="0"/>
     <path d="M25.8 -182v107M17.6 -146h16.5M17.6 -110h16.5" stroke="#4a2e1c" stroke-width="2"/>
     <rect x="17.6" y="-182" width="16.5" height="107" fill="none" stroke="#3e2a1e" stroke-width="3.6"/>
     <path d="M14 -74h24v4h-24z" fill="#4a2e1c"/><path d="M14 -74q12 -4 24 0v1h-24z" fill="${SNOW}"/>
     <path d="M-2 36q8 -9 18 -6t20 -3t22 2t24 -3t28 5v6h-112z" fill="${SNOW}"/>
   </g>`);
+  // (Seen edge on: squeezed to half its width.)
+  spot('sideWindow', 'the side window', 'trim', house.querySelector('.side-wreath'), { x: 25.8, y: -150, r: 10, ribbon: 22, squeeze: 0.46, seen: P(XR, 150, 25.8 / SIDE.x) });
 }
 
 // The undersides of the roof's overhang above the gable end.
@@ -163,7 +192,7 @@ function rakeBoard(a, b, snowUp = [-1, -3]) {
 
 function backRake() {
   const o = ROOF.over, rR = P(XR + o, ROOF.ridge, 0.5), bR = P(XR + o, ROOF.eave, 1 - ROOF.front);
-  lights([mix(rR, bR, 0.02).map((v, i) => v + [4, 3][i]), mix(rR, bR, 1).map((v, i) => v + [4, 3][i])], 15, 300);
+  spot('backRake', 'the back edge of the gable', 'lights', house, { runs: [[mix(rR, bR, 0.02).map((v, i) => v + [4, 3][i]), mix(rR, bR, 1).map((v, i) => v + [4, 3][i])]], gap: 15, first: 300 });
   add(rakeBoard(rR, bR, [1, -3]));
 }
 
@@ -210,6 +239,16 @@ function chimney() {
     <path class="smoke" d="M${f1(mx)} ${f1(my)}q-8 -14 2 -26q10 -12 0 -26q-8 -10 4 -22" fill="none" stroke="#a7b2d2" stroke-width="6" stroke-linecap="round" opacity=".35"/>
     <path class="smoke" d="M${f1(mx + 4)} ${f1(my - 8)}q9 -12 0 -24q-8 -12 3 -24" fill="none" stroke="#c3cce6" stroke-width="3.5" stroke-linecap="round" opacity=".3"/>
   </g>`));
+  // Lights wound round the stack and the firebox, over the two faces that show; a wreath on the stack.
+  const runs = [];
+  for (let h = st + 16; h < top - 14; h += 26) runs.push([at(sx0 - 1, h, s0), at(sx1 + 1, h + 9, s0), at(sx1 + 1, h + 14, s1)]);
+  for (let h = -14; h < sh - 14; h += 26) runs.push([at(-1, h, d0), at(w + 1, h + 10, d0), at(w + 1, h + 16, d1)]);
+  const stackNode = house.lastElementChild;
+  spot('chimney', 'the chimney', 'lights', stackNode, { runs, gap: 12, first: 0, k: 0.9 });
+  const [wx, wy] = at((sx0 + sx1) / 2, (st + top) / 2 + 26, s0);
+  spot('stack', 'the chimney', 'trim', stackNode, { x: wx, y: wy, r: 14, k: 1.5 });
+  // The top of it, for whoever gets stuck there.
+  spot('flue', 'the chimney', 'stand', stackNode, { x: mx, y: my + 3 });
 }
 
 // --- the front wall -------------------------------------------------------------------------------------------
@@ -241,22 +280,6 @@ function swag(x0, y0, x1, y1, sag, width = 5) {
     <path d="${berries}" fill="#c4262e"/>`;
 }
 
-// A wreath of radius r with a red bow at the bottom.
-function wreath(cx, cy, r) {
-  let berries = '';
-  for (let i = 0; i < 7; i++) {
-    const a = (i / 7) * Math.PI * 2 + 0.4;
-    berries += dot(cx + Math.cos(a) * r, cy + Math.sin(a) * r, Math.max(0.9, r * 0.1));
-  }
-  const b = r * 0.45;
-  return `<circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(r)}" fill="none" stroke="#1f4f2b" stroke-width="${f1(r * 0.5)}"/>
-    <circle cx="${f1(cx)}" cy="${f1(cy)}" r="${f1(r)}" fill="none" stroke="#3a7a45" stroke-width="${f1(r * 0.22)}" stroke-dasharray="${f1(r * 0.25)} ${f1(r * 0.3)}"/>
-    <path d="${berries}" fill="#d0303a"/>
-    <path d="M${f1(cx)} ${f1(cy + r)}l${f1(-b)} ${f1(-b * 0.55)}v${f1(b * 1.1)}zM${f1(cx)} ${f1(cy + r)}l${f1(b)} ${f1(-b * 0.55)}v${f1(b * 1.1)}z" fill="#c4202e"/>
-    <path d="M${f1(cx - 1)} ${f1(cy + r)}l${f1(-b * 0.5)} ${f1(b * 1.3)}M${f1(cx + 1)} ${f1(cy + r)}l${f1(b * 0.5)} ${f1(b * 1.3)}" stroke="#a81a26" stroke-width="${f1(Math.max(1, r * 0.14))}" stroke-linecap="round"/>
-    <circle cx="${f1(cx)}" cy="${f1(cy + r)}" r="${f1(Math.max(1, r * 0.13))}" fill="#8e1620"/>`;
-}
-
 // --- windows, with the parlor inside -------------------------------------------------------------------------------
 function frontWindow(w) {
   const { x0, x1 } = w, { top, sill } = WIN, wd = x1 - x0, ht = sill - top, cx = (x0 + x1) / 2;
@@ -281,7 +304,7 @@ function frontWindow(w) {
   inside += `<path d="${curtain(-1)}${curtain(1)}" fill="#a3202e"/>
     <path d="M${x0 + 5} ${top + 4}q2 ${f1(ht * 0.3)} 1 ${f1(ht * 0.55)}M${x1 - 5} ${top + 4}q-2 ${f1(ht * 0.3)} -1 ${f1(ht * 0.55)}" stroke="#7e1822" stroke-width="1.4" fill="none"/>
     <path d="M${x0 + 3} ${f1(top + ht * 0.58)}h8M${x1 - 3} ${f1(top + ht * 0.58)}h-8" stroke="#e0b050" stroke-width="2.2" stroke-linecap="round"/>
-    <path d="M${cx} ${top}v12" stroke="#b3202a" stroke-width="1.6"/>${wreath(cx, top + 27, 12)}`;
+    <g class="window-wreath"></g>`;
   const kx = x0 + Math.round(wd * 0.27);   // the candle, in the left-hand pane
   if (w.side === 'left') {
     inside += `<ellipse cx="${kx}" cy="${sill - 2}" rx="5" ry="1.6" fill="#c89a3c"/><rect x="${kx - 2}" y="${sill - 20}" width="4" height="18" rx="1" fill="#f4ecd8"/>`;
@@ -291,6 +314,7 @@ function frontWindow(w) {
   // The dark over the whole room seen in it, then the tree's lights on top.
   inside += `<rect class="house-dark" x="${x0}" y="${top}" width="${wd}" height="${ht}" fill="${DARK}" opacity="0"/><g class="house-shine" clip-path="url(#peek-${w.side})"></g>${lit}`;
   w.node = add(`<g class="house-window">${inside}</g>`);
+  spot(`${w.side}Wreath`, `the ${w.side}-hand window`, 'trim', w.node.querySelector('.window-wreath'), { x: cx, y: top + 27, r: 12, ribbon: 15, k: 1.3 });
   if (w.side === 'left') {
     const glow = add(`<circle cx="${kx}" cy="${sill - 25}" r="16" fill="url(#w-lamp)" opacity=".8"/>`);
     const flame = add(`<path d="M${kx} ${sill - 29}q-2.4 4.5 0 7q2.4 -2.5 0 -7z" fill="#fff4c8"/>`);
@@ -343,8 +367,8 @@ function frontDoor() {
     <path d="M${x0 + 8} ${gb + 8}h${wd / 2 - 11}v${(FLOOR - gb - 26) / 2}h-${wd / 2 - 11}zM${cx + 3} ${gb + 8}h${wd / 2 - 11}v${(FLOOR - gb - 26) / 2}h-${wd / 2 - 11}zM${x0 + 8} ${f1(gb + 14 + (FLOOR - gb - 26) / 2)}h${wd / 2 - 11}v${(FLOOR - gb - 26) / 2}h-${wd / 2 - 11}zM${cx + 3} ${f1(gb + 14 + (FLOOR - gb - 26) / 2)}h${wd / 2 - 11}v${(FLOOR - gb - 26) / 2}h-${wd / 2 - 11}z" fill="#7e1822" stroke="#b02a38" stroke-width=".8"/>
     <rect x="${x0 + 3}" y="${FLOOR - 10}" width="${wd - 6}" height="7" fill="#c9a24a"/>
     <circle cx="${x0 + 9}" cy="${FLOOR - 74}" r="3.2" fill="#e0b050"/><circle cx="${x0 + 8.2}" cy="${FLOOR - 75}" r="1" fill="#fff3c0"/>
-    ${wreath(cx, 528, 17)}
   </g>`);
+  spot('doorWreath', 'the front door', 'trim', door, { x: cx, y: 528, r: 17, k: 1.8 });
 }
 
 // The porch roof's shadow on the wall.
@@ -376,7 +400,7 @@ const SLOPE = {
   eL: P(XL - ROOF.over, ROOF.eave, ROOF.front), eR: P(XR + ROOF.over, ROOF.eave, ROOF.front),
   rL: P(XL - ROOF.over, ROOF.ridge, 0.5), rR: P(XR + ROOF.over, ROOF.ridge, 0.5),
 };
-const onRoof = (u, t) => mix(mix(SLOPE.eL, SLOPE.eR, u), mix(SLOPE.rL, SLOPE.rR, u), t);
+export const onRoof = (u, t) => mix(mix(SLOPE.eL, SLOPE.eR, u), mix(SLOPE.rL, SLOPE.rR, u), t);
 
 function mainRoof() {
   const { eL, eR, rL, rR } = SLOPE, at = onRoof;
@@ -408,7 +432,7 @@ function mainRoof() {
     const [x, y] = at(ar(0.04, 0.96), ar(0.2, 0.95));
     glints += `M${f1(x)} ${f1(y)}h.01`;
   }
-  lights([[eL[0] + 4, eL[1] + 8], [eR[0] - 2, eR[1] + 8]], 16, 0);
+  spot('eave', 'the edge of the roof', 'lights', house, { runs: [[[eL[0] + 4, eL[1] + 8], [eR[0] - 2, eR[1] + 8]]], gap: 16, first: 0 });
   add(`<path d="${poly([eL, eR, rR, rL])}" fill="#4a3428"/>
     <path d="${rows}" stroke="#2e2019" stroke-width="1.4"/><path d="${joints}" stroke="#2e2019" stroke-width=".8" opacity=".8"/>
     <path d="${snow}" fill="url(#cabin-roofsnow)"/><path d="${drips.join('')}" fill="#dfe6f6"/>
@@ -421,8 +445,12 @@ function mainRoof() {
     <path d="${poly([eL, eR, [eR[0], eR[1] + 8], [eL[0], eL[1] + 8]])}" fill="#3e2a1e"/>
     <path d="${icicles(eL[0] + 6, eR[0] - 4, eL[1] + 8, 9)}" fill="#e8f0ff" opacity=".9"/>`);
   slides = g(house, { class: 'roof-slides' });
-  // Lights up the gable's front edge to the ridge.
-  lights([[eR[0] - 4, eR[1] + 3], [rR[0] - 4, rR[1] + 5]], 15, 200);
+  // Lights along the ridge and up the roof's left edge; what stands on the roof; and
+  // lights up the gable's front edge to the ridge.
+  spot('ridge', 'the ridge of the roof', 'lights', house, { runs: [[[rL[0] + 6, rL[1] - 3], [rR[0] - 8, rR[1] - 3]]], gap: 16, first: 0, up: true });
+  spot('leftRake', 'the left edge of the roof', 'lights', house, { runs: [[[eL[0] + 1, eL[1] + 3], [rL[0] + 1, rL[1] + 5]]], gap: 15, first: 0 });
+  onRoofLayer = g(house, { class: 'on-roof' });
+  spot('rake', 'the front edge of the gable', 'lights', house, { runs: [[[eR[0] - 4, eR[1] + 3], [rR[0] - 4, rR[1] + 5]]], gap: 15, first: 200 });
 }
 
 function icicles(x0, x1, y, long) {
@@ -483,32 +511,33 @@ function porch() {
       <rect x="${x - 7.5}" y="${FRONT - 12}" width="15" height="12" fill="#4e3421"/>`;
   }
   const spans = [[POSTS[0], POSTS[1]], [POSTS[2], POSTS[3]]];
-  let garland = '', bows = '';
+  const garlands = [];
   for (const [a, b] of spans) {
     rails += `<rect x="${a + 6}" y="${railTop}" width="${b - a - 12}" height="6" fill="#6a4a30"/><rect x="${a + 6}" y="${railBot - 4}" width="${b - a - 12}" height="4" fill="#5a3e28"/>`;
     for (let x = a + 14; x < b - 9; x += 10) balusters += `M${x} ${railTop + 6}V${railBot - 4}`;
     railSnow += `M${a + 5} ${railTop + 1}q${f1((b - a) * 0.25)} -5 ${f1((b - a) * 0.5 - 5)} -1.5t${f1((b - a) * 0.5 - 5)} 0.5v2h${-(b - a - 10)}z`;
-    const m = (a + b) / 2;
-    garland += swag(a + 4, railTop + 4, m, railTop + 4, 6) + swag(m, railTop + 4, b - 4, railTop + 4, 6);
-    bows += bow(m, railTop + 5, 1);
+    // (Where each garland's berries sit, drawn from the same numbers as the rest of the house.)
+    const m = (a + b) / 2, berries = Array.from({ length: 16 }, () => ar(-1, 1));
+    garlands.push({ line: [[a + 4, railTop + 4, m, railTop + 4, 6], [m, railTop + 4, b - 4, railTop + 4, 6]], berries, bow: [m, railTop + 5, 1], width: 5 });
   }
-  for (const x of POSTS) bows += bow(x, railTop + 2, 1.15);
-  add(`<g class="porch-rails">
+  const node = add(`<g class="porch-rails">
     ${posts}
     <path d="${balusters}" stroke="#5a3e28" stroke-width="3"/>
     ${rails}<path d="${railSnow}" fill="${SNOW}"/>
-    ${garland}${bows}
   </g>`);
-}
-
-// A red velvet bow: two loops, a knot and two tails.
-function bow(x, y, s = 1) {
-  return `<g class="porch-bow" transform="translate(${f1(x)} ${f1(y)}) scale(${s})">
-    <path d="M0 0C-5 -7 -12 -6 -11 -1C-10 3 -4 2 0 0ZM0 0C5 -7 12 -6 11 -1C10 3 4 2 0 0Z" fill="#c4202e"/>
-    <path d="M0 0C-4 -4 -8 -4 -8 -1.5M0 0C4 -4 8 -4 8 -1.5" fill="none" stroke="#8e1620" stroke-width="1.1"/>
-    <path d="M-1 1L-5 13L-2.5 11.5L-1 14L1 2ZM1 1L5 12L2.5 10.5L1.5 13L-0.5 2Z" fill="#a81a26"/>
-    <circle r="2.4" fill="#9a1622"/><circle cx="-.7" cy="-.7" r=".8" fill="#ff8a8a" opacity=".8"/>
-  </g>`;
+  // Lights and garlands wound up the posts, along the rails, and a bow on each post.
+  const NAMES = ['the far left post', 'the post left of the steps', 'the post right of the steps', 'the far right post'];
+  const y0 = FRONT - 16, y1 = PROOF.front + PROOF.fascia + 12;
+  POSTS.forEach((x, i) => {
+    spot(`postGarland${i}`, NAMES[i], 'trim', node, { wind: wound(y0, y1, 26, y => [[x - 7, y], [x + 7, y - 13]]).flat(), post: true, width: 4.4 });
+    spot(`post${i}`, NAMES[i], 'lights', node, { runs: wound(y0, y1, 15, y => [[x - 6, y], [x + 6, y - 6]]), gap: 12, first: i * 3, k: 0.72 });
+  });
+  spans.forEach(([a, b], i) => {
+    const side = i ? 'right' : 'left';
+    spot(`${side}Rail`, `the ${side}-hand rail`, 'lights', node, { runs: [[[a + 9, railTop + 7], [b - 9, railTop + 7]]], gap: 13, first: 0, k: 0.8 });
+    spot(`${side}Garland`, `the ${side}-hand rail`, 'trim', node, garlands[i]);
+  });
+  POSTS.forEach((x, i) => spot(`postBow${i}`, NAMES[i], 'trim', node, { x, y: railTop + 2, k: 1.15 }));
 }
 
 function porchRoof() {
@@ -533,8 +562,14 @@ function porchRoof() {
       return { d: `${d}Z`, x, w: (x1 - x0) / 2, l: y - y0, gone: false };
     }),
   };
-  lights([[L + px + 6, fr + fz], [R + px - 6, fr + fz]], 16, 100);
+  spot('porchGarland', 'the edge of the porch', 'trim', house, { line: porchSwags(L + px + 4, R + px - 4, fr + fz - 2), width: 6 });
+  spot('porch', 'the edge of the porch', 'lights', house, { runs: [[[L + px + 6, fr + fz], [R + px - 6, fr + fz]]], gap: 16, first: 100 });
 }
+// A garland along the porch's edge, looped up at each of its posts and halfway between.
+const porchSwags = (x0, x1, y) => {
+  const at = [x0, (POSTS[0] + POSTS[1]) / 2, POSTS[1], PC, POSTS[2], (POSTS[2] + POSTS[3]) / 2, x1];
+  return at.slice(1).map((x, i) => [at[i], y, x, y, 7]);
+};
 
 // A little gable over the steps, with a wreath in it.
 function crossGable() {
@@ -547,39 +582,16 @@ function crossGable() {
   add(`<g class="cross-gable">
     <path d="M${PC - hw + 4} ${base}L${PC} ${apex + 3}L${PC + hw - 4} ${base}Z" fill="#6e4a2c"/>
     <path d="${boards}" stroke="#523519" stroke-width="1.6"/>
-    ${wreath(PC, base - 15, 9)}
+    <g class="gable-wreath"></g>
     <path d="M${PC - hw - 4} ${base + 3}L${PC} ${apex - 1}L${PC + hw + 4} ${base + 3}" fill="none" stroke="#3e2a1e" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/>
     <path d="M${PC - hw - 4} ${base - 0.5}L${PC} ${apex - 4.5}L${PC + hw + 4} ${base - 0.5}" fill="none" stroke="${SNOW}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/>
   </g>`);
-  lights([[PC - hw - 1, base + 7], [PC, apex + 6], [PC + hw + 1, base + 7]], 14, 400);
+  spot('gableWreath', 'the peak of the porch', 'trim', house.querySelector('.gable-wreath'), { x: PC, y: base - 15, r: 9, k: 1.1 });
+  spot('gable', 'the peak of the porch', 'lights', house, { runs: [[[PC - hw - 1, base + 7], [PC, apex + 6], [PC + hw + 1, base + 7]]], gap: 14, first: 400 });
 }
 
-// --- string lights --------------------------------------------------------------------------------------------------
-// C9 bulbs hanging from a sagging wire along the polyline `pts`, `gap` apart.
-function lights(pts, gap, first) {
-  const spots = [];
-  for (let i = 0; i < pts.length - 1; i++) {
-    const [ax, ay] = pts[i], [bx, by] = pts[i + 1], len = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.round(len / gap));
-    for (let k = i ? 1 : 0; k <= n; k++) spots.push([ax + (bx - ax) * k / n, ay + (by - ay) * k / n]);
-  }
-  let wire = `M${xy(spots[0])}`, sockets = '', dull = '';
-  for (let i = 1; i < spots.length; i++) {
-    const [ax, ay] = spots[i - 1], [bx, by] = spots[i];
-    wire += `Q${f1((ax + bx) / 2)} ${f1((ay + by) / 2 + 3.2)} ${f1(bx)} ${f1(by)}`;
-  }
-  for (const [x, y] of spots) {
-    sockets += `M${f1(x - 1.4)} ${f1(y - 0.5)}h2.8v2.6h-2.8z`;
-    dull += `M${f1(x)} ${f1(y + 2)}c-2.6 1 -2.8 5.4 0 7c2.8 -1.6 2.6 -6 0 -7z`;
-  }
-  const node = add(`<g class="house-lights">
-    <path d="${wire}" fill="none" stroke="#1d3324" stroke-width="1.1"/>
-    <path d="${dull}" fill="#4a4f62"/><path d="${sockets}" fill="#1d3324"/>
-    ${spots.map(([x, y], i) => `<g data-bulb="${first + i}" opacity="0"><circle cx="${f1(x)}" cy="${f1(y + 5.5)}" r="6.5" opacity=".32"/><path d="M${f1(x)} ${f1(y + 2)}c-2.6 1 -2.8 5.4 0 7c2.8 -1.6 2.6 -6 0 -7z"/><circle cx="${f1(x - 0.8)}" cy="${f1(y + 4.6)}" r=".8" fill="#fff" opacity=".75"/></g>`).join('')}
-  </g>`);
-  return node;
-}
-
-// Gathers every bulb (the strings and the tree's), once all are drawn.
+// --- the lights of the tree in the window, and the panes that go dim ----------------------------------------------------
+// Gathers them once all are drawn.
 function collectBulbs() {
   for (const lit of house.querySelectorAll('[data-bulb]')) {
     const index = Number(lit.dataset.bulb);
@@ -599,20 +611,47 @@ function aroundTheHouse() {
     for (let x = a; x < b; x += ar(14, 26)) drift += `Q${f1(x + 7)} ${f1(FOOT - ar(4, 8))} ${f1(Math.min(b, x + 16))} ${f1(FOOT - ar(0, 2))}`;
     drift += `L${b} ${FOOT + 5}Z`;
   }
-  add(`<path d="${drift}" fill="${SNOW}"/>`, front);
-  plantIn(front, 'birch at the corner of the house', -762, 652, 'birch', 200);
-  plantIn(front, 'boxwood by the porch', -668, 661, 'boxwood', 44);
-  plantIn(front, 'holly by the porch', -588, 662, 'holly', 38);
-  plantIn(front, 'holly by the porch steps', -322, 662, 'holly', 38);
-  plantIn(front, 'boxwood by the porch corner', -244, 660, 'boxwood', 42);
+  // (Each among the yard's pines, by where it stands, so what is put beside them goes in front or behind.)
+  const standing = (base, html) => { const node = g(null, { class: 'house-yard yard-only' }, html); intoFront(node, base); return node; };
+  standing(651, `<path d="${drift}" fill="${SNOW}"/>`);
+  const birch = plantIn('birch at the corner of the house', -762, 652, 'birch', 200);
+  const bushes = [
+    ['bush0', 'the bush at the left end of the porch', plantIn('boxwood by the porch', -668, 661, 'boxwood', 44)],
+    ['bush1', 'the holly left of the steps', plantIn('holly by the porch', -588, 662, 'holly', 38)],
+    ['bush2', 'the holly right of the steps', plantIn('holly by the porch steps', -322, 662, 'holly', 38)],
+    ['bush3', 'the bush at the right end of the porch', plantIn('boxwood by the porch corner', -244, 660, 'boxwood', 42)],
+  ];
+  // Lights draped over the bushes, wound up the birches, and swagged round the big pine beside the house.
+  bushes.forEach(([id, label, p], i) => {
+    const arc = (w, up, dip) => Array.from({ length: 7 }, (_, k) => { const q = k / 6; return [p.x + (q - 0.5) * w, p.y - up - Math.sin(q * Math.PI) * dip]; });
+    spot(id, label, 'lights', p.node, { runs: [arc(p.w * 0.92, p.h * 0.1, p.h * 0.26), arc(p.w * 0.72, p.h * 0.42, p.h * 0.24)], gap: 7.5, first: i * 2, k: 0.55, dy: -p.y, area: [p.x - p.w / 2, p.y - p.h, p.x + p.w / 2, p.y] });
+  });
+  const wraps = [];
+  for (const { pts, w } of birch.limbs) {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [ax, ay] = pts[i], [bx, by] = pts[i + 1], n = Math.max(1, Math.round((ay - by) / 9));
+      for (let k = i ? 0 : 1; k < n; k++) {
+        const x = lerp(ax, bx, k / n), y = lerp(ay, by, k / n) + birch.y, hw = w[i] / 2 + 1;
+        wraps.push([[x - hw, y + 1.6], [x + hw, y - 1.6]]);
+      }
+    }
+  }
+  spot('birch', 'the birches', 'lights', birch.node, { runs: wraps, gap: 7, first: 0, k: 0.55, dy: -birch.y, area: [birch.x - 40, birch.y - 120, birch.x + 45, birch.y] });
+  const pine = S.pines.find(q => q.x === 78);
+  const swags = [];
+  for (let i = 0; i < 6; i++) {                 // across the front of each of its tiers, and once more near the foot (see pine(), world.js)
+    const up = [0.1, 0.24, 0.375, 0.51, 0.645, 0.8][i], hw = pine.h * [0.25, 0.205, 0.17, 0.135, 0.1, 0.055][i], y = pine.y - pine.h * up;
+    swags.push(Array.from({ length: 9 }, (_, k) => { const q = k / 8; return [pine.x + (q * 2 - 1) * hw, y - 8 + 13 * 4 * q * (1 - q) + (i % 2 ? 4 : -4) * (q - 0.5)]; }));
+  }
+  spot('pine', 'the big pine', 'lights', pine.node, { runs: swags, gap: 14, first: 0, area: [pine.x - 45, pine.y - pine.h * 0.8, pine.x + 45, pine.y - 20] });
   // A snow shovel stuck in the bank by the steps.
   const sx = -372, sy = 676;
-  add(`<g class="shovel">
+  standing(sy, `<g class="shovel">
     <path d="M${sx} ${sy}L${sx - 9} ${sy - 46}" stroke="#8a6a4a" stroke-width="2.6" stroke-linecap="round"/>
     <path d="M${sx - 13} ${sy - 49}h9" stroke="#2a2a33" stroke-width="3" stroke-linecap="round"/>
     <path d="M${sx - 8} ${sy - 2}l13 -3l2 9l-13 3z" fill="#b03a2e"/><path d="M${sx - 8} ${sy - 2}l13 -3" stroke="#d65a48" stroke-width="1.2"/>
     <path d="M${sx - 14} ${sy + 6}q10 -8 24 -3t6 5z" fill="${SNOW}"/>
-  </g>`, front);
+  </g>`);
 }
 
 // Piecewise-straight y along points sorted by x.
@@ -624,14 +663,16 @@ const along = pts => x => {
 };
 
 // The path shoveled from the steps across the yard to the bridge path, with
-// banks of snow thrown up either side and footprints along it.
+// banks of snow thrown up either side and footprints along it. Its edges, y
+// at x, from the steps (x0) to its far end (x1):
+export const PATH = { x0: PC + 90, x1: 985, near: null, far: null };
 function shoveledPath(layer) {
   const sL = PC - 70, sR = PC + 70, y0 = STEPS_FOOT - 2;
   const near = [[sL + 2, y0], [sL + 5, y0 + 11], [sL + 25, y0 + 18], [sL + 85, y0 + 20], [-150, 680], [150, 676], [450, 672], [700, 667], [880, 660], [960, 654], [1005, 650]];
   const far = [[1003, 640], [960, 643], [880, 648], [700, 654], [450, 659], [150, 664], [-150, 667], [sR + 54, 667], [sR + 12, 665], [sR, y0]];
   const surface = smoothPath(near) + 'L' + smoothPath(far).slice(1) + 'Z';
   const farLine = smoothPath(far.slice(0, -1));
-  const nearY = along(near.slice(2)), farY = along(far.slice(0, -2).reverse());
+  const nearY = PATH.near = along(near.slice(2)), farY = PATH.far = along(far.slice(0, -2).reverse());
   let farBank = '', nearBank = '', prints = '', scrapes = '';
   for (let x = sR + 10; x < 995; x += ar(10, 18)) {
     const y = farY(x), w = ar(8, 13);
@@ -677,6 +718,12 @@ const STACK = (() => {
   ];
 })();
 
+// Where on the roof's slope a world point is: u along the eave, t up it.
+export function roofSpot(x, y) {
+  const t = (SLOPE.eL[1] - y) / (SLOPE.eL[1] - SLOPE.rL[1]);
+  return { t, u: (x - lerp(SLOPE.eL[0], SLOPE.rL[0], t)) / (SLOPE.eR[0] - SLOPE.eL[0]) };
+}
+
 // What of the house is at a world point, front to back: { on, snowy } and
 // where, or null. `room`: how much wider than drawn its icicles count (fingers).
 export function houseHit(x, y, room = 0) {
@@ -691,7 +738,7 @@ export function houseHit(x, y, room = 0) {
   const up = (PROOF.front + 4 - y) / (PROOF.front - 376);      // up the little gable over the steps
   if (up >= 0 && Math.abs(x - PC) < 74 * (1 - up)) return { on: 'gable' };
   if (y >= PROOF.wall && y <= PROOF.front + PROOF.fascia && x > XL - 16 && x < XR + 10) return { on: 'porch roof', snowy: true };
-  const t = (SLOPE.eL[1] - y) / (SLOPE.eL[1] - SLOPE.rL[1]), u = (x - lerp(SLOPE.eL[0], SLOPE.rL[0], t)) / (SLOPE.eR[0] - SLOPE.eL[0]);
+  const { u, t } = roofSpot(x, y);
   if (t >= 0 && t <= 1.02 && u >= 0 && u <= 1) return { on: 'roof', snowy: true, u, t };
   if (y > SLOPE.eL[1] && y < FLOOR && x > XL - 14 && x < XR + 12) {
     const w = WINS.find(o => x > o.x0 - 9 && x < o.x1 + 9 && y > WIN.top - 9 && y < WIN.sill + 8);
@@ -933,7 +980,7 @@ function update(t, dt) {
   if (!seen) return;
   if (still) t = 4;
   if (reducedMotion && store.lightMode !== 'off') t = Math.floor(t / 2) * 2;
-  const key = store.lightMode + store.lightColors;
+  const key = store.lightMode + store.lightColors;      // the tree's lights, in the window
   if (key !== lastKey) {
     const colors = SCHEMES[store.lightColors] || SCHEMES.multi;
     for (const b of bulbs) b.lit.setAttribute('fill', colors[b.index % colors.length]);

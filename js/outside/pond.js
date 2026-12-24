@@ -189,7 +189,7 @@ function makeSkater(o) {
   node.innerHTML = skaterSvg(o);
   const q = c => node.querySelector(c);
   const k = {
-    ...o, node, x: 0, y: 0, turn: 0, phi: o.path.phase, state: 'skate', t0: 0, go: 1, stroke: 0,
+    ...o, node, x: o.path.cx + o.path.rx * Math.cos(o.path.phase), y: o.path.cy + o.path.ry * Math.sin(o.path.phase), turn: 0, phi: o.path.phase, state: 'skate', t0: 0, go: 1, stroke: 0,
     nextJump: rr(10, 28), nextFall: rr(30, 60), last: {},
     parts: { legL: q('.legL'), legR: q('.legR'), armL: q('.armL'), armR: q('.armR'), head: q('.head'), face: q('.face'), bob: q('.bob'), tail: q('.scarfTail'), shadow: q('.shadow'), mouth: q('.mouth'), oh: q('.oh'), sitLegs: q('.sitLegs') },
   };

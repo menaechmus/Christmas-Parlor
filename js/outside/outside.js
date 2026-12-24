@@ -27,7 +27,7 @@ export function init() {
   hit(S.doorPanel, { label: 'Front door: step outside', size: 60, tap: goOutside });
   // A picture on each of the yard's buttons. The label keeps its markup (narrow
   // screens drop some of the words), and the full words stay its spoken name.
-  for (const [act, ic] of [['dress', ICON.snowman], ['throw', ICON.snowball], ['sled', ICON.sled], ['game', ICON.target], ['skate', ICON.skate]]) {
+  for (const [act, ic] of [['dress', ICON.snowman], ['decorate', ICON.house], ['throw', ICON.snowball], ['sled', ICON.sled], ['game', ICON.target], ['skate', ICON.skate]]) {
     const b = $('yardbar').querySelector(`[data-act="${act}"]`);
     if (!b) continue;
     b.classList.add('with-icon');
@@ -76,7 +76,7 @@ export function goOutside() {
         showBack(true);
         $('fade').classList.remove('on');
         play('swoosh', { gain: 0.4 });
-        after(0.6, () => { busy = false; toast('Brrr! Dress the snowmen, throw snowballs, go sledding or skating.', 3.5); });
+        after(0.6, () => { busy = false; toast('Brrr! Dress the snowmen, decorate the house, throw snowballs, go sledding or skating.', 3.5); });
       });
     },
   });

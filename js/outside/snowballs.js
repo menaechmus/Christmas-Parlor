@@ -29,6 +29,7 @@ import { POSTCLOCK, postclockApi } from './postclock.js';
 import { CHURCH, churchAt, townAt, townApi } from './town.js';
 import { santaAt, santaSpot, santaSoon, giveAway, presentAt, presentSpot, openPresent } from './santa.js';
 import { houseHit, hitHouse } from './house.js';
+import { decorTargets } from './yarddecor.js';
 import { find as listFind, showPill } from './finds.js';
 
 const FLIGHT = 0.55;       // seconds from your hand to where you tapped (the gallery's targets are led by it)
@@ -227,6 +228,7 @@ function targets() {
   for (const p of S.scenery || []) add(p.y, (x, y) => sceneryAt(p, x, y), pt => shakeScenery(p, pt));
 
   add(640, (x, y) => houseHit(x, y, 14 / yardCam.s), reactHouse);
+  list.push(...decorTargets(16 / yardCam.s));      // what the yard is decorated with
   add(600, barnAt, reactShed);
   add(605, shedAt, reactShed);
 

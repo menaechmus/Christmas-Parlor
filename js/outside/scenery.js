@@ -159,12 +159,14 @@ function weeping(r, k, segs, sc, x0, y0) {
 export function bareTree(x, y, h, kind = 'oak', seed = 1) {
   const r = makeRng(seed);
   let body = '', hw = 0, spread = 0;
+  const limbs = [];
   const trunks = kind === 'birch' ? [[-0.13, 1, -0.03], [0.05, 0.84, 0.01], [0.2, 0.7, 0.045]] : [[0, 1, 0]];
   for (const [lean, k, dx] of trunks) {
     const t = trunkMarkup(r, kind, x + dx * h, y, h * k, lean);
     body += t.out;
     hw = Math.max(hw, t.hw0);
     for (const s of t.segs) spread = Math.max(spread, Math.abs(dx * h + s.x2 * t.sc));
+    limbs.push(leader(t, x + dx * h, y));
   }
   const shadow = Math.max(hw * 4, spread * 0.45);
   return {
@@ -172,7 +174,19 @@ export function bareTree(x, y, h, kind = 'oak', seed = 1) {
       `<g fill="none" stroke-linecap="round">${body}</g>` +
       `<ellipse cx="${f1(x)}" cy="${f1(y)}" rx="${f1(hw * 2.2 + 2)}" ry="${f1(clamp(h * 0.012, 1.5, 4))}" fill="${SNOW}"/>`,
     w: spread * 2,
+    limbs,
   };
+}
+
+// The thickest way up a tree from its foot at x0, y0: its points, and how wide it is from each to the next.
+function leader({ segs, sc }, x0, y0) {
+  const pts = [[x0, y0]], w = [];
+  for (let s = segs[0]; s && s.d > 1; ) {
+    pts.push([x0 + s.x2 * sc, y0 + s.y2 * sc]);
+    w.push(s.w * sc);
+    s = segs.filter(o => o.d === s.d - 1 && o.x === s.x2 && o.y === s.y2).sort((a, b) => b.w - a.w)[0];
+  }
+  return { pts, w };
 }
 
 // --- bushes ----------------------------------------------------------------------------------------
@@ -433,7 +447,7 @@ function culvert(layer) {
 
 // --- placing it all -------------------------------------------------------------------------------------
 // Slots a node into the front group in order of base y.
-function intoFront(node, base) {
+export function intoFront(node, base) {
   const front = S.world.pinesFront;
   node.dataset.base = base;
   const next = [...front.children].find(c => Number(c.dataset.base) > base);
@@ -443,7 +457,7 @@ function intoFront(node, base) {
 // Can this stretch of the world be seen from the parlor, through a window,
 // the door's glass or the open doorway? Most of the yard can't: from inside
 // it is hidden (style.css, .yard-only), which spares painting it as you turn.
-function seenFromRoom(x0, x1, y0, y1) {
+export function seenFromRoom(x0, x1, y0, y1) {
   return [...WINDOWS, DOOR].some(({ box: o }) => [-PERIOD, 0, PERIOD].some(k =>
     x1 + k > o.x && x0 + k < o.x + o.w && y1 > o.y && y0 < o.y + o.h));
 }
@@ -461,8 +475,8 @@ function place(name, x, y, make, put, shake = true) {
     if (!seenFromRoom(cx - it.w / 2, cx + it.w / 2, y - it.h, y)) node.classList.add('yard-only');
     put(node, y);
     if (cx === x) {
-      main = node;
-      S.scenery.push({ name, x, y, w: it.w, h: it.h, node, shake, crown: it.crown });
+      main = { name, x, y, w: it.w, h: it.h, node, shake, crown: it.crown, limbs: it.limbs };
+      S.scenery.push(main);
     }
   }
   return main;
@@ -528,8 +542,8 @@ export function init() {
 export const sceneryApi = { bareTree, bush, LANE, WALL, INLET, laneTop, laneBot };
 
 // For the house (house.js): plants a tree or bush (as above, a hit shakes
-// it) into `group`, e.g. plantIn(group, 'holly by the porch', x, y, 'holly', 40).
-export function plantIn(group, name, x, y, kind, size) {
-  const make = TREES[kind] ? tree(kind, size) : shrub(kind, size);
-  return place(name, x, y, make, inGroup(group));
+// it) in the front group, e.g. plantIn('holly by the porch', x, y, 'holly', 40).
+// Returns its entry in S.scenery.
+export function plantIn(name, x, y, kind, size) {
+  return place(name, x, y, TREES[kind] ? tree(kind, size) : shrub(kind, size), front);
 }

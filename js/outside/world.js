@@ -663,7 +663,7 @@ function drawYard(layer) {
   // The near bank and yard, rolling down towards the house.
   const pts = [];
   for (let x = X0; x <= X1; x += 40) pts.push([x, yardTop(x)]);
-  el('path', { d: smoothPath(pts) + `L${X1} 1200L${X0} 1200Z`, fill: 'url(#w-snow)' }, layer);
+  el('path', { d: smoothPath(pts) + `L${X1} 1800L${X0} 1800Z`, fill: 'url(#w-snow)' }, layer);      // (far enough down to lie behind a tall tray on a phone: decorate.js)
   el('path', { d: smoothPath(pts), fill: 'none', stroke: '#f4f7fe', 'stroke-width': 4, opacity: 0.9 }, layer);
   // Drifts and soft shadows.
   let drifts = '';

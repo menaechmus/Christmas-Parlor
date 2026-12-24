@@ -2,7 +2,7 @@
 // close-ups with their tool panels, toasts and the help sheet.
 
 import { S } from './scene.js';
-import { activeCam, freeArea, onResize, roomCam } from './camera.js';
+import { activeCam, freeArea, onResize, roomCam, yardCam, view } from './camera.js';
 import { wrapNear } from './pano.js';
 import { store, save } from './store.js';
 import { setMuted, play } from './sound.js';
@@ -84,7 +84,7 @@ export function initUI() {
     if (!S.focus) return;
     fitPanel();
     const cam = activeCam();
-    Object.assign(cam, cam.framing(rectOf(S.focus), freeArea(), S.focus.pad ?? 0.06));
+    Object.assign(cam, frameOf(S.focus, cam));
   });
 }
 
@@ -122,8 +122,27 @@ const rectOf = def => {
   return r;
 };
 
+// How the camera should stand for a close-up, clear of the top bar and the panel.
+function frameOf(def, cam) {
+  const free = freeArea();
+  cam.edges = def.roam ? { top: free.y, right: view.w - free.x - free.w, bottom: view.h - free.y - free.h, ...def.roam } : null;
+  const target = cam.framing(rectOf(def), free, def.pad ?? 0.06);
+  return def.roam ? cam.within(target) : target;
+}
+
+// Frames the open close-up afresh, after its panel was shown, hidden or changed size.
+export function reframe(seconds = 0.6, done) {
+  const def = S.focus, cam = activeCam();
+  if (!def) return;
+  cam.loose = true;
+  cam.moveTo(frameOf(def, cam), seconds, () => { cam.loose = !def.roam; done?.(); });
+}
+
 // A close-up: { id, rect: {x, y, w, h} or () => rect, pad, title,
-//               panel(container) -> cleanup?, opened(), closed() }
+//               panel(container) -> cleanup?, opened(), closed(),
+//               roam: { x0, x1, w } for one you can still pan and pinch,
+//               between x0 and x1 and out until w of it shows,
+//               stay: true to leave the view there when it closes }
 export function openCloseup(def) {
   if (S.focus?.id === def.id) return;
   const cam = activeCam();
@@ -162,7 +181,10 @@ export function openCloseup(def) {
   document.body.classList.add('closeup');
   showBack(true);
   cam.loose = true;
-  cam.moveTo(cam.framing(rectOf(def), freeArea(), def.pad ?? 0.06), 0.75, () => def.opened?.());
+  cam.moveTo(frameOf(def, cam), 0.75, () => {
+    if (def.roam && S.focus === def) cam.loose = false;
+    def.opened?.();
+  });
 }
 
 // Puts a panel at (x, y) on screen, kept wholly in view; null puts it back
@@ -215,6 +237,7 @@ function endCloseup() {
   const def = S.focus;
   if (!def) return;
   S.focus = null;
+  roomCam.edges = yardCam.edges = null;
   try { def.cleanup?.(); def.closed?.(); } catch (error) { console.error(error); }
   const panel = $('panel');
   panel.hidden = true;
@@ -224,13 +247,13 @@ function endCloseup() {
 
 export function closeCloseup() {
   if (!S.focus) return;
+  const cam = activeCam(), { stay } = S.focus, free = freeArea(), mid = cam.toLogical(free.x + free.w / 2, free.y + free.h / 2);
   endCloseup();
-  const cam = activeCam();
-  const target = home || { x: cam.x, y: cam.y, s: cam.minS };
+  const s = Math.min(cam.maxS, Math.max(cam.minS, cam.s));
+  const target = stay ? { x: mid.x - view.w / 2 / s, y: mid.y - view.h / 2 / s, s } : home || { x: cam.x, y: cam.y, s: cam.minS };
   // Where we came from, kept inside the bounds (the window may have changed).
-  const probe = Object.assign(Object.create(Object.getPrototypeOf(cam)), cam, target, { loose: false });
-  probe.clampToBounds();
-  cam.moveTo({ x: probe.x, y: probe.y, s: probe.s }, 0.6, () => {
+  cam.loose = true;
+  cam.moveTo(cam.within(target), 0.6, () => {
     cam.loose = false;
     cam.clampToBounds();
   });
@@ -434,4 +457,49 @@ export function button(container, label, onClick, className = '', icon = '') {
 // Changes a button's words, keeping its icon.
 export function relabel(b, text) {
   (b.querySelector('.lbl') || b).textContent = text;
+}
+
+// A button that asks to be pressed twice: the first press changes its words to
+// `sure`; pressing another of the same `group` (an object they share) stands it down.
+export function confirmTwice(b, label, sure, action, group = {}) {
+  b.addEventListener('click', () => {
+    if (group.armed === b) { group.armed = null; relabel(b, label); action(); return; }
+    if (group.armed) relabel(group.armed, group.armed.dataset.label);
+    group.armed = b;
+    b.dataset.label = label;
+    relabel(b, sure);
+  });
+}
+
+// Dragging something out of a tray by its button. start(e) once it has moved a
+// little, move(e) at each step, drop(e) at the end, cancel() if it was broken
+// off; a plain tap (or Enter) is tap().
+export function trayDrag(b, { start, move, drop, cancel, tap }) {
+  let from = null, going = false;
+  b.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    e.preventDefault();
+    try { b.setPointerCapture(e.pointerId); } catch {}
+    from = { x: e.clientX, y: e.clientY };
+  });
+  b.addEventListener('pointermove', e => {
+    if (!from) return;
+    if (!going && Math.hypot(e.clientX - from.x, e.clientY - from.y) > 6) {
+      going = true;
+      document.body.classList.add('dragging');
+      start(e);
+    }
+    if (going) move(e);
+  });
+  const end = (e, broken) => {
+    if (!from) return;
+    const was = going;
+    from = null;
+    going = false;
+    document.body.classList.remove('dragging');
+    if (broken) { if (was) cancel(); } else if (was) drop(e); else tap();
+  };
+  b.addEventListener('pointerup', e => end(e, false));
+  b.addEventListener('pointercancel', e => end(e, true));
+  b.addEventListener('click', e => { if (e.detail === 0) tap(); });    // from the keyboard
 }

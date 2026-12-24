@@ -29,6 +29,7 @@ const DEFAULTS = {
   passport: {},                // the Christmas table's dishes: id -> 1 tasted, 2 cooked, 3 both
   feastBest: 0,                // the best score at Guess the country (out of 8)
   timeOffset: 0,               // minutes the game's clock is set off the real time (the bridge clock)
+  decor: null,                 // the house's decorations (outside/yarddecor.js); null: as they were to begin with
   weather: 'cycle',            // cycle (clouds and snow come and go) | snow (always snowing) | clear
 };
 
@@ -92,6 +93,7 @@ function clean(raw) {
     }
   }
   out.timeOffset = Math.round(num(raw.timeOffset, 0, -1440, 1440));
+  if (isObj(raw.decor)) out.decor = cleanDecor(raw.decor);
   out.weather = oneOf(raw.weather, ['cycle', 'snow', 'clear'], d.weather);
   if (isObj(raw.books)) {
     for (const [id, page] of Object.entries(raw.books).slice(0, 20)) {
@@ -99,6 +101,23 @@ function clean(raw) {
     }
   }
   return out;
+}
+
+// What hangs where ({ place: 'kind:colour' }) and what stands where. Names it
+// doesn't know are dropped by yarddecor.js.
+function cleanDecor(raw) {
+  const hung = v => Object.fromEntries(Object.entries(isObj(v) ? v : {}).slice(0, 60)
+    .filter(([id, what]) => /^[A-Za-z0-9]{1,16}$/.test(id) && typeof what === 'string' && /^[a-z]{1,10}:[a-z]{1,10}$/.test(what)));
+  return {
+    lights: hung(raw.lights),
+    trim: hung(raw.trim),
+    items: (Array.isArray(raw.items) ? raw.items : [])
+      .filter(o => isObj(o) && typeof o.k === 'string' && Number.isFinite(o.x) && Number.isFinite(o.y))
+      .slice(0, 80)
+      .map(o => ({ k: o.k.slice(0, 12), x: num(o.x, 0, -1200, 1200), y: num(o.y, 0, 100, 760), c: Math.round(num(o.c, 0, 0, 9)) })),
+    blink: oneOf(raw.blink, ['tree', 'twinkle', 'chase', 'fade', 'steady'], 'tree'),
+    on: raw.on !== false,
+  };
 }
 
 function load() {

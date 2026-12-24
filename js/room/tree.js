@@ -13,10 +13,10 @@ import { store, save } from '../core/store.js';
 import { play } from '../core/sound.js';
 import { emit } from '../core/fx.js';
 import { addLight, addGlow } from '../core/lighting.js';
-import { openCloseup, choiceRow, button, toast, tabs, relabel } from '../core/ui.js';
+import { openCloseup, choiceRow, button, toast, tabs, confirmTwice, trayDrag } from '../core/ui.js';
 import { ICON, icon } from '../core/icons.js';
 import { part } from './room.js';
-import { addBulb, MODES, MODE_NAMES, SCHEMES, lightsPower } from './lights.js';
+import { addBulb, MODES, MODE_NAMES, MODE_ICON, SCHEMES, bulbString, lightsPower } from './lights.js';
 import { CONE, BOW } from './decor.js';
 
 export const TREE_X = 750;
@@ -398,26 +398,6 @@ const PALETTE = [
   ['cone', '#6b4226'], ['flake', '#fff'], ['bird', '#c1272d'], ['carousel', '#c1272d'],
 ];
 
-// Pictures for the lights: a little string of four bulbs, lit by the mode
-// (bright or dim, with a twinkle, a chase arrow or a fade), or in each colour scheme.
-function bulbString(colors, levels, extra = '') {
-  let out = '<path d="M2 7Q8 11 14 7T26 7T38 7T46 7" fill="none" stroke="#2f5a3a" stroke-width="1.2"/>';
-  levels.forEach((v, i) => {
-    const x = 6 + i * 11.4, y = 8.6 + (i % 2 ? -1 : 1) * 0.8, c = v > 0.05 ? colors[i % colors.length] : '#6a7080';
-    if (v > 0.5) out += `<circle cx="${x}" cy="${y + 7}" r="7" fill="${c}" opacity="${(0.3 * v).toFixed(2)}"/>`;
-    out += `<rect x="${x - 1.6}" y="${y - 1}" width="3.2" height="2.6" rx=".6" fill="#2f5a3a"/>`;
-    out += `<path d="M${x} ${y + 1.4}c-3.2 1.2 -3.4 6.6 0 8.6c3.4 -2 3.2 -7.4 0 -8.6z" fill="${c}" opacity="${Math.max(0.35, v).toFixed(2)}"/>`;
-  });
-  return icon('0 0 48 26', out + extra);
-}
-const MULTI = SCHEMES.multi;
-const MODE_ICON = {
-  twinkle: bulbString(MULTI, [1, 0.4, 1, 0.55], '<path d="M41 18l1 2.4l2.4 1l-2.4 1l-1 2.4l-1 -2.4l-2.4 -1l2.4 -1z" fill="#fff"/>'),
-  chase: bulbString(MULTI, [1, 1, 0.3, 0.3], '<path d="M30 23h12M39 20.6l3 2.4l-3 2.4" stroke="#e8c46a" stroke-width="1.4" fill="none" stroke-linecap="round"/>'),
-  fade: bulbString(MULTI, [1, 0.75, 0.5, 0.25]),
-  steady: bulbString(MULTI, [1, 1, 1, 1]),
-  off: bulbString(MULTI, [0, 0, 0, 0]),
-};
 const ornamentIcon = (kind, color) => icon('-8 -1 16 17', `<defs><radialGradient id="ballShine-t${kind}" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#fff" stop-opacity=".85"/><stop offset=".3" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>${ornamentArt(kind, color).replace(/url\(#ballShine\)/g, `url(#ballShine-t${kind})`)}`);
 
 const closeup = {
@@ -453,62 +433,38 @@ function ornamentsPane(box) {
   const tools = document.createElement('div');
   tools.className = 'tools';
   box.appendChild(tools);
-  let armed = null;
-  const confirmTwice = (b, label, sure, action) => {
-    b.addEventListener('click', () => {
-      if (armed === b) { action(); armed = null; relabel(b, label); return; }
-      if (armed) relabel(armed, armed.dataset.label);
-      armed = b; b.dataset.label = label; relabel(b, sure);
-    });
-  };
+  const group = {};
   const reset = button(tools, 'Start again', () => {}, 'warn', ICON.again);
-  confirmTwice(reset, 'Start again', 'Tap again to reset', () => { resetTo(defaults()); store.ornaments = null; save(); play('sparkle'); });
+  confirmTwice(reset, 'Start again', 'Tap again to reset', () => { resetTo(defaults()); store.ornaments = null; save(); play('sparkle'); }, group);
   const clear = button(tools, 'Take all off', () => {}, 'warn', ICON.clear);
-  confirmTwice(clear, 'Take all off', 'Tap again to clear', () => { resetTo([]); persistAll(); play('pop'); });
+  confirmTwice(clear, 'Take all off', 'Tap again to clear', () => { resetTo([]); persistAll(); play('pop'); }, group);
 }
 
 // Dragging an ornament from the tray onto the tree. A plain tap puts it in
 // a free spot instead.
 function paletteDrag(button, kind, color) {
-  let ghost = null, start = null;
+  let ghost = null;
   const toRoom = e => roomCam.toLogical(e.clientX, e.clientY);
-  button.addEventListener('pointerdown', e => {
-    e.preventDefault();
-    try { button.setPointerCapture(e.pointerId); } catch {}
-    start = { x: e.clientX, y: e.clientY };
-  });
-  button.addEventListener('pointermove', e => {
-    if (!start) return;
-    if (!ghost && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 6) {
+  trayDrag(button, {
+    start() {
       ghost = g(S.layers.drag);
       g(ghost, { transform: `scale(${(k * 1.15).toFixed(3)})` }, ornamentArt(kind, color));
-      document.body.classList.add('dragging');
-    }
-    if (ghost) {
+    },
+    move(e) {
       const p = toRoom(e);
       ghost.setAttribute('transform', `translate(${f1(p.x)} ${f1(p.y - 40)})`);
-    }
-  });
-  const finish = e => {
-    if (!start) return;
-    const was = ghost;
-    start = null;
-    document.body.classList.remove('dragging');
-    if (!was) { placeSomewhere(kind, color); return; }
-    was.remove();
-    ghost = null;
-    const p = toRoom(e);
-    const l = toLocal({ x: p.x, y: p.y - 40 });
-    if (insideTree(l.x, l.y)) {
+    },
+    drop(e) {
+      ghost.remove();
+      const p = toRoom(e), l = toLocal({ x: p.x, y: p.y - 40 });
+      if (!insideTree(l.x, l.y)) { play('pop'); return; }
       addOrnament({ kind, color, x: f1(l.x), y: f1(l.y) });
       play('place', { x: p.x, y: p.y });
       emit('sparkle', p.x, p.y - 30, 5, { spread: 40 });
-    } else {
-      play('pop');
-    }
-  };
-  button.addEventListener('pointerup', finish);
-  button.addEventListener('pointercancel', () => { ghost?.remove(); ghost = null; start = null; document.body.classList.remove('dragging'); });
+    },
+    cancel: () => ghost.remove(),
+    tap: () => placeSomewhere(kind, color),
+  });
 }
 
 function placeSomewhere(kind, color) {
