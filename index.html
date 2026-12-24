@@ -69,12 +69,13 @@
   </div>
   <button id="turn-left" class="turn" type="button" aria-label="Turn left" title="Turn left"></button>
   <button id="turn-right" class="turn" type="button" aria-label="Turn right" title="Turn right"></button>
+  <!-- On narrow screens the "more" words drop out (style.css), so the buttons fit one row. -->
   <div id="yardbar" hidden>
-    <button type="button" class="tool" data-act="dress">Dress the snowman</button>
+    <button type="button" class="tool" data-act="dress">Dress<span class="more"> the snowman</span></button>
     <button type="button" class="tool" data-act="throw" aria-pressed="false">Snowballs</button>
-    <button type="button" class="tool" data-act="sled">Go sledding</button>
-    <button type="button" class="tool" data-act="game">Snowball game</button>
-    <button type="button" class="tool" data-act="skate">Go skating</button>
+    <button type="button" class="tool" data-act="sled"><span class="more">Go </span>sledding</button>
+    <button type="button" class="tool" data-act="game"><span class="more">Snowball </span>game</button>
+    <button type="button" class="tool" data-act="skate"><span class="more">Go </span>skating</button>
   </div>
   <div id="panel" hidden></div>
   <div id="toast" role="status" aria-live="polite"></div>

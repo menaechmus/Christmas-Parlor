@@ -445,6 +445,32 @@ dialog#help form { margin-top: 12px; text-align: center; }
 #yardbar[hidden], body.closeup #yardbar { display: none; }
 #yardbar .tool[aria-pressed="true"] { border-color: var(--gold); background: rgba(120, 70, 30, 0.85); }
 body.throwing #stage { cursor: crosshair; }
+/* Too narrow for the full words in one row (about 855px): one word each. */
+@media (max-width: 880px) {
+  #yardbar { flex-wrap: nowrap; }
+  #yardbar .more { display: none; }
+  #yardbar .lbl { text-transform: capitalize; white-space: nowrap; }
+}
+/* A phone held upright: five small tiles, the picture above its word. */
+@media (max-width: 660px) {
+  #yardbar {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 5px;
+    width: min(420px, calc(100% - 16px));
+    max-width: none;
+  }
+  #yardbar .tool {
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    min-height: 50px;
+    padding: 4px 1px 5px;
+    border-radius: 14px;
+  }
+  #yardbar .tool .ico svg { width: 24px; height: 24px; }
+  #yardbar .tool .lbl { font-size: 0.7rem; line-height: 1.15; }
+}
 
 /* --- sheet music: the notes and words light up as the piano plays them ---------- */
 .sheetSvg .n, .pianoSheet .n { color: #2a1a10; transition: opacity 0.2s; }

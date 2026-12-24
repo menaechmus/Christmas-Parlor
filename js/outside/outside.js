@@ -22,12 +22,14 @@ export const doYardAction = name => actions[name]?.();
 
 export function init() {
   hit(S.doorPanel, { label: 'Front door: step outside', size: 60, tap: goOutside });
-  // A picture on each of the yard's buttons.
+  // A picture on each of the yard's buttons. The label keeps its markup (narrow
+  // screens drop some of the words), and the full words stay its spoken name.
   for (const [act, ic] of [['dress', ICON.snowman], ['throw', ICON.snowball], ['sled', ICON.sled], ['game', ICON.target], ['skate', ICON.skate]]) {
     const b = $('yardbar').querySelector(`[data-act="${act}"]`);
     if (!b) continue;
     b.classList.add('with-icon');
-    b.innerHTML = `<span class="ico" aria-hidden="true">${ic}</span><span class="lbl">${b.textContent}</span>`;
+    b.setAttribute('aria-label', b.textContent);
+    b.innerHTML = `<span class="ico" aria-hidden="true">${ic}</span><span class="lbl">${b.innerHTML}</span>`;
   }
   $('yardbar').addEventListener('click', e => {
     const b = e.target.closest('button[data-act]');
